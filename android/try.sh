@@ -20,8 +20,11 @@ adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-android
 adb shell am instrument -w -e link "'$(printf %s "$link" | jq -sRr @uri)'" app.orbit.test/androidx.test.runner.AndroidJUnitRunner | tee "$home/result"
 mkdir -p android/app/build/pictures
 for p in 1-start 2-today 3-pause; do adb exec-out run-as app.orbit cat "files/$p.png" >"android/app/build/pictures/$p.png" || true; done
-adb logcat -d -t 400 '*:E' >android/app/build/pictures/errors.txt || true
-grep -q '^OK (1 test)' "$home/result"
+if ! grep -q '^OK (1 test)' "$home/result"; then
+  adb shell dumpsys activity services app.orbit | head -30
+  adb logcat -d -t 600 | grep -iE 'orbit|AndroidRuntime' | tail -60
+  exit 1
+fi
 
 curl -fsS "$api/captures" | grep -q 'Written before pairing'
 curl -fsS "$api/captures" | grep -q 'Written on the phone'

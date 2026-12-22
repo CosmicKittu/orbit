@@ -101,7 +101,7 @@ class WatchService : Service() {
                     contextAt = now
                     if (phone.store.paired) scope.launch { phone.sync() }
                 }
-                val from = seen
+                val from = seen - 5000 // Android may write an event down a little late; reading one twice changes nothing
                 front.take(withContext(Dispatchers.Default) { runCatching { phone.events(from, now) }.getOrDefault(emptyList()) })
                 seen = now
                 val app = front.app

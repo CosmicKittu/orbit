@@ -28,12 +28,13 @@ class OnPhoneTest {
     private val tools = InstrumentationRegistry.getInstrumentation()
     private val app = tools.targetContext
     private val device = UiDevice.getInstance(tools)
-    private val watched = "com.android.settings"
+    // Not Settings: Android hides everything that is drawn over it.
+    private val watched = listOf("com.android.deskclock", "com.google.android.deskclock", "com.android.gallery3d", "com.android.calendar").first { app.packageManager.getLaunchIntentForPackage(it) != null }
 
     private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(tools.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
     private fun picture(name: String) = device.takeScreenshot(File(app.filesDir, "$name.png"))
     private fun see(text: String, seconds: Long = 15) = assertNotNull("not on screen: $text", device.wait(Until.findObject(By.textContains(text)), seconds * 1000))
-    private fun openWatched() = shell("am start -n $watched/.Settings")
+    private fun openWatched() = app.startActivity(app.packageManager.getLaunchIntentForPackage(watched)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     @Test fun wholeWay() {
         val phone = Phone(app)
