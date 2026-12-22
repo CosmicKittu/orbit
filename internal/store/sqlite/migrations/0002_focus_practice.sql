@@ -4,6 +4,7 @@ CREATE TABLE focus_sessions (
     id              TEXT PRIMARY KEY,
     action_key      TEXT NOT NULL DEFAULT '',  -- the recommendation it came from, or empty
     title           TEXT NOT NULL,
+    goal            TEXT NOT NULL DEFAULT '',  -- the full task, when title is only its first step
     project_id      TEXT REFERENCES projects(id) ON DELETE SET NULL,
     planned_minutes INTEGER NOT NULL CHECK (planned_minutes > 0),
     started_at      INTEGER NOT NULL,

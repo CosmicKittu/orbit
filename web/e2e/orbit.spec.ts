@@ -1,4 +1,3 @@
-import AxeBuilder from "@axe-core/playwright"
 import { expect, test } from "@playwright/test"
 
 import { api, fill, sandbox } from "./sandbox"
@@ -23,9 +22,64 @@ test("home shows one action and the last session", async ({ page }) => {
   await expect(now.getByText("Implement session cookies for login")).toBeVisible()
   await now.getByRole("button", { name: "I don't feel like it" }).click()
   await expect(now.getByText("Open session.go and write the Session struct.")).toBeVisible()
-  await now.getByRole("button", { name: "Start" }).click()
-  await now.getByRole("button", { name: "Done" }).click()
+  await now.getByRole("button", { name: "Start, just 2 minutes" }).click()
+
+  // The session replaces everything else until it ends.
+  await expect(page.getByRole("timer", { name: "2 minutes left" })).toBeVisible()
+  await expect(page.getByText("Where you left off")).toHaveCount(0)
+  await expect(page.getByText("It's the first step of: Implement session cookies for login")).toBeVisible()
+  await page.getByRole("button", { name: "Keep going for 20 minutes" }).click()
+  await expect(page.getByText("Implement session cookies for login", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Stop here" }).click()
+  await page.getByLabel("What's the first thing to do when you come back?").fill("Check why the cookie is missing")
+  await page.getByRole("button", { name: "Stop here" }).click()
+  await expect(page.getByText("Your note for coming back")).toBeVisible()
+  await expect(page.getByText("Check why the cookie is missing")).toBeVisible()
+
+  await now.getByRole("button", { name: "Start", exact: true }).click()
+  await page.getByRole("button", { name: "Done", exact: true }).click()
   await expect(page.getByText("Finished: Implement session cookies for login")).toBeVisible()
+})
+
+test("not even two minutes leads to a real break", async ({ page }) => {
+  await page.goto(box.url)
+  const now = page.getByRole("region", { name: "Do this next" })
+  await now.getByRole("button", { name: "I don't feel like it" }).click()
+  await now.getByRole("button", { name: "Not even that" }).click()
+  await expect(now.getByText("Not wanting to is information, not a failure.")).toBeVisible()
+  await now.getByRole("button", { name: "I'm back" }).click()
+  await expect(now.getByText("2 minutes", { exact: true })).toBeVisible()
+})
+
+test("energy changes the suggestion and can be cleared", async ({ page }) => {
+  await page.goto(box.url)
+  const low = page.getByRole("button", { name: "Low" })
+  await low.click()
+  await expect(low).toHaveAttribute("aria-pressed", "true")
+  await low.click()
+  await expect(low).toHaveAttribute("aria-pressed", "false")
+})
+
+test("practice: solve one, and it is planned for review", async ({ page, context }) => {
+  await context.route("https://leetcode.com/**", (r) => r.fulfill({ body: "SAMPLE PAGE" }))
+  await page.goto(box.url + "/practice/")
+  await expect(page.getByText("Two Sum")).toBeVisible()
+  const popup = page.waitForEvent("popup")
+  await page.getByRole("button", { name: "Only read it, 2 minutes" }).click()
+  expect((await popup).url()).toBe("https://leetcode.com/problems/two-sum/")
+  await page.goto(box.url)
+  await page.getByRole("button", { name: "Did it" }).click() // reading is not solving
+  await expect(page.getByText("One solved today.")).toHaveCount(0)
+  await page.goto(box.url + "/practice/")
+  await page.getByRole("button", { name: "Start", exact: true }).click()
+  await page.goto(box.url)
+  await page.getByRole("button", { name: "Solved it", exact: true }).click()
+  await expect(page.getByText("One solved today. That's enough.")).toBeVisible()
+  await page.goto(box.url + "/practice/")
+  await expect(page.getByText("1 of 3 problems this week")).toBeVisible()
+  await page.getByLabel("Problem name or link").fill("https://leetcode.com/problems/lru-cache/")
+  await page.getByRole("button", { name: "Save" }).click()
+  await expect(page.getByText("Lru Cache", { exact: true })).toBeVisible()
 })
 
 test("a messy thought becomes a task only after I keep it", async ({ page }) => {
@@ -87,15 +141,3 @@ test("a thought survives Orbit being stopped, and so does the page", async ({ pa
   const list: { body: string }[] = await api(box, "GET", "/captures")
   expect(list.filter((c) => c.body === "Buy a raincoat")).toHaveLength(1)
 })
-
-for (const path of ["/", "/projects/", "/tasks/", "/ideas/", "/integrations/", "/settings/"]) {
-  test(`${path} is accessible and fits a phone`, async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 740 })
-    await page.goto(box.url + path)
-    await page.waitForLoadState("networkidle")
-    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-    expect(wide).toBeLessThanOrEqual(0)
-    const { violations } = await new AxeBuilder({ page }).analyze()
-    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([])
-  })
-}

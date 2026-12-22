@@ -15,7 +15,7 @@ import (
 // is treated as left on by accident.
 const forgottenAfter = 90 * time.Minute
 
-const focusSelect = `SELECT f.id, f.action_key, f.title, f.project_id, COALESCE(p.name, ''), f.planned_minutes,
+const focusSelect = `SELECT f.id, f.action_key, f.title, f.goal, f.project_id, COALESCE(p.name, ''), f.planned_minutes,
 	f.started_at, f.ended_at, f.outcome, f.next_step FROM focus_sessions f LEFT JOIN projects p ON p.id = f.project_id`
 
 func scanFocus(r scanner) (core.FocusSession, error) {
@@ -23,7 +23,7 @@ func scanFocus(r scanner) (core.FocusSession, error) {
 	var project, outcome sql.NullString
 	var started int64
 	var ended sql.NullInt64
-	err := r.Scan(&f.ID, &f.ActionKey, &f.Title, &project, &f.ProjectName, &f.PlannedMinutes, &started, &ended, &outcome, &f.NextStep)
+	err := r.Scan(&f.ID, &f.ActionKey, &f.Title, &f.Goal, &project, &f.ProjectName, &f.PlannedMinutes, &started, &ended, &outcome, &f.NextStep)
 	f.ProjectID, f.Outcome, f.StartedAt, f.EndedAt = strPtr(project), strPtr(outcome), fromMS(started), fromNull(ended)
 	return f, err
 }
@@ -59,8 +59,8 @@ func (s *Store) StartFocus(ctx context.Context, f core.FocusSession) (core.Focus
 	if err := s.checkProject(ctx, s.db, f.ProjectID); err != nil {
 		return f, err
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO focus_sessions (id, action_key, title, project_id, planned_minutes, started_at)
-		VALUES (?, ?, ?, ?, ?, ?)`, f.ID, f.ActionKey, f.Title, emptyToNull(f.ProjectID), f.PlannedMinutes, ms(s.now()))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO focus_sessions (id, action_key, title, goal, project_id, planned_minutes, started_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, f.ID, f.ActionKey, f.Title, f.Goal, emptyToNull(f.ProjectID), f.PlannedMinutes, ms(s.now()))
 	if err != nil {
 		return f, err
 	}
@@ -72,13 +72,15 @@ func (s *Store) ExtendFocus(ctx context.Context, minutes int) (*core.FocusSessio
 	if err != nil || f == nil {
 		return f, err
 	}
+	// Going on after a first step means going on with the full task.
 	// Extending counts from now, so the extra time is the time that was asked for.
 	spent := int(s.now().Sub(f.StartedAt).Minutes())
 	planned := max(spent, f.PlannedMinutes) + minutes
 	if minutes < 1 || planned > 600 {
 		return nil, core.InvalidError("That is too long for one session.")
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE focus_sessions SET planned_minutes = ? WHERE id = ?`, planned, f.ID); err != nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE focus_sessions SET planned_minutes = ?,
+		title = CASE WHEN goal <> '' THEN goal ELSE title END, goal = '' WHERE id = ?`, planned, f.ID); err != nil {
 		return nil, err
 	}
 	return s.CurrentFocus(ctx)

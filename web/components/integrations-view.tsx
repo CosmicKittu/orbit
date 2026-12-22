@@ -7,9 +7,10 @@ import { toast } from "sonner"
 
 import { LoadError, Page, Section, Skeleton } from "@/components/page"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { send, useApi } from "@/lib/api"
 import { ago, plural } from "@/lib/format"
-import type { Repository, Status } from "@/lib/types"
+import type { Repository, Settings, Status } from "@/lib/types"
 
 export function IntegrationsView() {
   const { data, error } = useApi<Status>("/status", 15_000)
@@ -18,7 +19,7 @@ export function IntegrationsView() {
     <Page title="Integrations" intro="Where Orbit learns about your work, and whether it's getting through." narrow>
       <LoadError error={error} />
       {!data && !error && <Skeleton className="h-40" />}
-      {data && <Git git={data.integrations.git} />}
+      {data && <div className="space-y-14"><Git git={data.integrations.git} /><LeetCode status={data.integrations.leetcode} /></div>}
       {problems.length > 0 && (
         <Section title="Background problems" className="mt-12">
           <ul className="space-y-3">{problems.map((j) => <li key={j.name}><span className="font-medium">{j.name}</span><p className="text-sm break-words text-destructive">{j.last_error.split("\n")[0]}</p></li>)}</ul>
@@ -58,6 +59,36 @@ function Git({ git }: { git: Status["integrations"]["git"] }) {
         <ul className="mt-6 divide-y border-y">{(all ? list : list.slice(0, 8)).map((r) => <RepoRow key={r.id} repo={r} />)}</ul>
       )}
       {list.length > 8 && !all && <Button variant="ghost" className="mt-2 text-muted-foreground" onClick={() => setAll(true)}>Show {list.length - 8} more</Button>}
+    </Section>
+  )
+}
+
+function LeetCode({ status }: { status: Status["integrations"]["leetcode"] }) {
+  const { data: settings } = useApi<Settings>("/settings")
+  const [name, setName] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      if (name !== null) await send("PATCH", "/settings", { leetcode_username: name })
+      const s = await send<Status["integrations"]["leetcode"]>("POST", "/practice/sync")
+      if (s.ok) toast("Your solved problems are up to date.")
+      setName(null)
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Section title="LeetCode" aside={status.last_sync_at && `Checked ${ago(status.last_sync_at)}`}>
+      <StatusLine ok={status.ok} enabled={status.enabled}>{status.message || (status.enabled ? "Bringing in the problems you solve." : "Not connected.")}</StatusLine>
+      <form onSubmit={save} className="mt-4 flex max-w-md gap-2">
+        <Input value={name ?? settings?.leetcode_username ?? ""} onChange={(e) => setName(e.target.value)} placeholder="Your LeetCode username" aria-label="Your LeetCode username" />
+        <Button type="submit" variant="secondary" disabled={busy || !(name ?? settings?.leetcode_username)}>{name !== null ? "Save" : "Check now"}</Button>
+      </form>
+      <p className="mt-3 max-w-prose text-sm text-muted-foreground">Orbit reads your public profile, without a password. LeetCode has no official way to do this, so it can stop working. Adding problems by hand always works.</p>
     </Section>
   )
 }

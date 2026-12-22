@@ -43,7 +43,7 @@ export function useApi<T>(path: string | null, refreshMs = 60_000) {
 }
 
 /** Changes something, then refreshes whatever is on screen. */
-export async function send<T = unknown>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) {
+export async function send<T = unknown>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) {
   const result = await request<T>(method, path, body ?? (method === "DELETE" ? undefined : {}))
   void mutate(() => true)
   return result

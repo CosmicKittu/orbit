@@ -57,8 +57,16 @@ function Form({ settings }: { settings: Settings }) {
       <Section title="Pace">
         <div className="grid gap-5 sm:grid-cols-2">
           <NumberField id="limit" label="Active projects at once" hint="Fewer makes it easier to finish." value={settings.active_limit} min={1} max={10} onSave={(active_limit) => save({ active_limit })} />
+          <NumberField id="practice" label="LeetCode problems a week" hint="A plan you can keep on a bad week." value={settings.practice_per_week} min={1} max={30} onSave={(practice_per_week) => save({ practice_per_week })} />
           <NumberField id="quiet" label="Days until a project counts as quiet" value={settings.quiet_after_days} min={3} max={365} onSave={(quiet_after_days) => save({ quiet_after_days })} />
         </div>
+        <label className="mt-5 flex items-center gap-3">
+          <Switch checked={settings.practice} onCheckedChange={(practice) => void save({ practice })} /> Suggest LeetCode practice
+        </label>
+      </Section>
+      <Section title="Real breaks">
+        <p className="mb-4 max-w-prose text-muted-foreground">Orbit offers one of these when nothing appeals, or after a long stretch of focus. Keep the ones that work for you.</p>
+        <EditableList items={settings.breaks} placeholder="Play one song on the guitar" label="Break" onChange={(breaks) => save({ breaks })} />
       </Section>
     </div>
   )

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { CircleDotIcon, FolderGit2Icon, HouseIcon, LightbulbIcon, ListChecksIcon, MoreHorizontalIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
+import { CircleDotIcon, CodeXmlIcon, FolderGit2Icon, HouseIcon, LightbulbIcon, ListChecksIcon, MoreHorizontalIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ActivateProvider } from "@/components/activate"
@@ -24,6 +24,7 @@ const main = [
   { href: "/projects/", label: "Projects", icon: FolderGit2Icon, hotkey: "p" },
   { href: "/tasks/", label: "Tasks", icon: ListChecksIcon, hotkey: "t" },
   { href: "/ideas/", label: "Ideas", icon: LightbulbIcon, hotkey: "i" },
+  { href: "/practice/", label: "LeetCode", icon: CodeXmlIcon, hotkey: "l" },
 ]
 const more = [
   { href: "/integrations/", label: "Integrations", icon: PlugIcon, hotkey: "n" },
@@ -31,6 +32,7 @@ const more = [
 ]
 const pages = [...main, ...more]
 const onPhone = main.slice(0, 4)
+const inMenu = [...main.slice(4), ...more]
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname()
@@ -88,7 +90,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <MoreHorizontalIcon className="size-5" /> More
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="top">
-            {more.map((p) => <DropdownMenuItem key={p.href} asChild><Link href={p.href}><p.icon /> {p.label}</Link></DropdownMenuItem>)}
+            {inMenu.map((p) => <DropdownMenuItem key={p.href} asChild><Link href={p.href}><p.icon /> {p.label}</Link></DropdownMenuItem>)}
           </DropdownMenuContent>
         </DropdownMenu>
       </nav>

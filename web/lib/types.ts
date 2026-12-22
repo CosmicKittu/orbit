@@ -109,7 +109,7 @@ export type ActivityEvent = {
 
 export type Action = {
   key: string
-  kind: "task" | "milestone" | "repo" | "inbox"
+  kind: "task" | "milestone" | "repo" | "practice" | "inbox"
   title: string
   small_step: string
   reason: string
@@ -117,7 +117,51 @@ export type Action = {
   estimated: boolean
   project_id: string | null
   project_name: string
-  started_at: string | null
+  url?: string
+}
+
+export type FocusSession = {
+  id: string
+  action_key: string
+  title: string
+  goal: string
+  project_id: string | null
+  project_name: string
+  planned_minutes: number
+  started_at: string
+  ended_at: string | null
+}
+
+export type EnergyLevel = "low" | "medium" | "high"
+export type Difficulty = "" | "easy" | "medium" | "hard"
+
+export type Problem = {
+  id: string
+  slug: string
+  title: string
+  difficulty: Difficulty
+  topics: string[]
+  notes: string
+  review_stage: number
+  review_on: string | null
+  last_tried_at: string | null
+  attempts: number
+}
+
+export type SuggestedProblem = { slug: string; title: string; difficulty: Difficulty; topic: string }
+
+export type PracticeSummary = {
+  next: SuggestedProblem | null
+  due: Problem[]
+  due_total: number
+  this_week: number
+  per_week: number
+  today: boolean
+  solved: Partial<Record<Difficulty, number>>
+  problems: Problem[]
+  enabled: boolean
+  path_done: number
+  path_total: number
 }
 
 export type Moment = {
@@ -135,7 +179,7 @@ export type Reminder = {
   project_id: string | null
 }
 
-export type Counts = { commits: number; tasks: number; milestones: number }
+export type Counts = { problems: number; focus_minutes: number; commits: number; tasks: number; milestones: number }
 
 export type Home = {
   now: Action | null
@@ -146,6 +190,7 @@ export type Home = {
     files_from: "changes" | "commit" | ""
     commits: Commit[]
     tasks: Task[]
+    next_step: string
   } | null
   today: Counts
   week: Counts
@@ -155,6 +200,12 @@ export type Home = {
   timeline: Moment[]
   inbox: number
   active_limit: number
+  focus: FocusSession | null
+  energy: { level: EnergyLevel; set_at: string } | null
+  practice: { enabled: boolean; today: boolean; this_week: number; per_week: number; due: Problem | null; next: SuggestedProblem | null }
+  away_days: number
+  switching: { projects: number; name: string; objective: string; project_id: string | null } | null
+  break: string
 }
 
 export type ProjectDetail = {
@@ -171,6 +222,10 @@ export type Settings = {
   git_emails: string[]
   active_limit: number
   quiet_after_days: number
+  practice: boolean
+  practice_per_week: number
+  leetcode_username: string
+  breaks: string[]
 }
 
 export type Status = {
@@ -187,6 +242,7 @@ export type Status = {
       repositories: number
       failing: number
     }
+    leetcode: { enabled: boolean; ok: boolean; message: string; last_sync_at: string | null }
   }
   jobs: { name: string; every: string; running: boolean; last_run_at: string | null; last_error: string }[]
 }

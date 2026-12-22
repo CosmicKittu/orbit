@@ -130,11 +130,13 @@ func TestADayWithOrbit(t *testing.T) {
 		t.Fatalf("got %v", action)
 	}
 	key := action["key"].(string)
-	focus := s.call(200, "POST", "/now/feedback", `{"key":"`+key+`","response":"start","minutes":2}`)["focus"].(map[string]any)
-	if focus["title"] != "Fix login" || focus["planned_minutes"] != 2.0 {
+	focus := s.call(200, "POST", "/now/feedback", `{"key":"`+key+`","response":"start","minutes":2,"step":"Open it"}`)["focus"].(map[string]any)
+	if focus["title"] != "Open it" || focus["goal"] != "Fix login" || focus["planned_minutes"] != 2.0 {
 		t.Errorf("focus: %v", focus)
 	}
-	s.call(200, "POST", "/focus/extend", `{"minutes":20}`)
+	if f := s.call(200, "POST", "/focus/extend", `{"minutes":20}`); f["title"] != "Fix login" || f["goal"] != "" {
+		t.Errorf("going on should mean the full task: %v", f)
+	}
 	s.call(200, "POST", "/focus/end", `{"outcome":"stopped","next_step":"Check the cookie flag"}`)
 	again := s.call(200, "GET", "/now", "")
 	if again["focus"] != nil || again["action"].(map[string]any)["small_step"] != "Check the cookie flag" {

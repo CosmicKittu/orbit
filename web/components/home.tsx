@@ -2,12 +2,16 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { CheckIcon, FlagIcon, GitCommitHorizontalIcon, PencilIcon, Undo2Icon, WrenchIcon } from "lucide-react"
+import { CheckIcon, CodeXmlIcon, FlagIcon, GitCommitHorizontalIcon, PencilIcon, TimerIcon, Undo2Icon, WrenchIcon } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import { CaptureBox } from "@/components/capture"
+import { EnergyPicker } from "@/components/energy"
+import { Focus } from "@/components/focus"
 import { Now } from "@/components/now"
 import { describe, OrbitRing } from "@/components/orbit-ring"
 import { LoadError, Section, Skeleton } from "@/components/page"
+import { PracticeLine } from "@/components/practice-line"
 import { isUnreachable, useApi } from "@/lib/api"
 import { ago, clock, plural } from "@/lib/format"
 import type { Counts, Home, Moment, Project, Reminder } from "@/lib/types"
@@ -52,12 +56,26 @@ function Loading() {
 }
 
 function Loaded({ home }: { home: Home }) {
+  const [everything, setEverything] = useState(false)
+  if (home.focus) return <Focusing home={home} />
+  if (home.away_days > 0 && !everything) return <WelcomeBack home={home} onShowAll={() => setEverything(true)} />
   return (
     <>
       <section aria-labelledby="now">
-        <h2 id="now" className="mb-3 text-muted-foreground">Do this next</h2>
-        <Now action={home.now} />
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <h2 id="now" className="text-muted-foreground">Do this next</h2>
+          <EnergyPicker value={home.energy?.level ?? null} />
+        </div>
+        <Now action={home.now} breakIdea={home.break} />
       </section>
+
+      {home.switching && (
+        <p className="mt-8 border-l-2 border-time pl-4 text-muted-foreground">
+          You&apos;ve moved between {home.switching.projects} projects in the last three hours. You began with{" "}
+          <Link href={`/project/?id=${home.switching.project_id}`} className="text-foreground underline-offset-4 hover:underline">{home.switching.name}</Link>
+          {home.switching.objective ? `: ${home.switching.objective}.` : "."} Switching is fine if you meant to.
+        </p>
+      )}
 
       <CaptureBox className="mt-12" />
       {home.inbox > 0 && home.now?.kind !== "inbox" && (
@@ -65,6 +83,7 @@ function Loaded({ home }: { home: Home }) {
           <Link href="/ideas/" className="underline-offset-4 hover:underline">{plural(home.inbox, "thought")} to sort</Link>, whenever you like.
         </p>
       )}
+      {home.now?.kind !== "practice" && <PracticeLine data={home.practice} />}
 
       <div className="mt-14 grid gap-x-14 gap-y-12 md:grid-cols-[1.35fr_1fr]">
         <LeftOff data={home.left_off} />
@@ -77,6 +96,36 @@ function Loaded({ home }: { home: Home }) {
       </div>
 
       <Projects projects={home.projects} />
+    </>
+  )
+}
+
+/** During a session there is only the session, and a place for stray thoughts. */
+function Focusing({ home }: { home: Home }) {
+  if (!home.focus) return null
+  return (
+    <>
+      <h2 className="sr-only">Focus session</h2>
+      <div className="md:py-10"><Focus session={home.focus} breakIdea={home.break} /></div>
+      <CaptureBox className="mt-14" />
+      <p className="mt-2 pl-4 text-sm text-muted-foreground">Something else on your mind? Park it here and stay with this.</p>
+    </>
+  )
+}
+
+/** After a week or more away: no backlog, no dates, one small step. */
+function WelcomeBack({ home, onShowAll }: { home: Home; onShowAll: () => void }) {
+  return (
+    <>
+      <p className="mb-10 max-w-prose text-lg">
+        Welcome back. <span className="text-muted-foreground">It&apos;s been {home.away_days} days, and everything is where you left it. Start with something tiny.</span>
+      </p>
+      <section aria-labelledby="now">
+        <h2 id="now" className="mb-3 text-muted-foreground">A small way back in</h2>
+        <Now action={home.now} breakIdea={home.break} gentle />
+      </section>
+      <div className="mt-14"><LeftOff data={home.left_off} /></div>
+      <Button variant="ghost" className="mt-12 -ml-4 text-muted-foreground" onClick={onShowAll}>Show everything else</Button>
     </>
   )
 }
@@ -103,6 +152,7 @@ function LeftOff({ data }: { data: Home["left_off"] }) {
         {changed > 0 && <>, <span className="text-time">{plural(changed, "file")} not committed</span></>}
       </p>
 
+      {data.next_step && <p className="mt-4 max-w-prose border-l-2 border-primary pl-4"><span className="block text-sm text-muted-foreground">Your note for coming back</span>{data.next_step}</p>}
       {project.objective && <p className="mt-4 max-w-prose"><span className="text-muted-foreground">You were trying to: </span>{project.objective}</p>}
       {project.why && <p className="mt-2 max-w-prose"><span className="text-muted-foreground">You started it because: </span>{project.why}</p>}
 
@@ -163,6 +213,8 @@ export const momentIcon: Record<string, typeof CheckIcon> = {
   milestone: FlagIcon,
   fix: WrenchIcon,
   return: Undo2Icon,
+  problem: CodeXmlIcon,
+  focus: TimerIcon,
 }
 
 function MomentRow({ m, when }: { m: Moment; when: string }) {
@@ -182,7 +234,9 @@ function summary(c: Counts) {
   const parts = [
     c.milestones > 0 && plural(c.milestones, "milestone"),
     c.tasks > 0 && plural(c.tasks, "task"),
+    c.problems > 0 && plural(c.problems, "LeetCode problem"),
     c.commits > 0 && plural(c.commits, "commit"),
+    c.focus_minutes > 0 && `${c.focus_minutes} minutes of focus`,
   ].filter(Boolean)
   return parts.join(", ")
 }

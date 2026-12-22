@@ -286,6 +286,7 @@ type FocusSession struct {
 	ID             string     `json:"id"`
 	ActionKey      string     `json:"action_key"`
 	Title          string     `json:"title"`
+	Goal           string     `json:"goal"` // the full task, when Title is only its first step
 	ProjectID      *string    `json:"project_id"`
 	ProjectName    string     `json:"project_name"`
 	PlannedMinutes int        `json:"planned_minutes"`

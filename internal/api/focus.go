@@ -113,6 +113,7 @@ func (a *API) feedback(_ http.ResponseWriter, r *http.Request) (any, error) {
 		Key      string `json:"key"`
 		Response string `json:"response"`
 		Minutes  int    `json:"minutes"`
+		Step     string `json:"step"` // start with only this small step
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
@@ -142,7 +143,11 @@ func (a *API) feedback(_ http.ResponseWriter, r *http.Request) (any, error) {
 		if in.Minutes == 0 {
 			in.Minutes = 25
 		}
-		if _, err := a.Store.StartFocus(ctx, core.FocusSession{ActionKey: in.Key, Title: t.title, ProjectID: t.project, PlannedMinutes: in.Minutes}); err != nil {
+		f := core.FocusSession{ActionKey: in.Key, Title: t.title, ProjectID: t.project, PlannedMinutes: in.Minutes}
+		if step := strings.TrimSpace(in.Step); step != "" {
+			f.Title, f.Goal = step, t.title
+		}
+		if _, err := a.Store.StartFocus(ctx, f); err != nil {
 			return nil, err
 		}
 	}
