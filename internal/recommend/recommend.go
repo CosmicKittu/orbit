@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"orbit/internal/core"
+	"orbit/internal/practice"
 )
 
 type Input struct {
@@ -24,27 +25,31 @@ type Input struct {
 	Repositories []core.Repository
 	Feedback     []core.Feedback // oldest first, at least the last two days
 	PendingInbox int
+	Energy       string              // low, medium, high, or empty when not said
+	Minutes      int                 // time available, 0 when not said
+	Sessions     []core.FocusSession // recent focus sessions, newest first
+	Practice     *practice.Summary
 }
 
 type Action struct {
-	Key         string     `json:"key"`
-	Kind        string     `json:"kind"` // task | milestone | repo | inbox
-	Title       string     `json:"title"`
-	SmallStep   string     `json:"small_step"` // a start that takes about two minutes
-	Reason      string     `json:"reason"`
-	Minutes     int        `json:"minutes"`
-	Estimated   bool       `json:"estimated"` // true when Minutes is the user's own estimate
-	ProjectID   *string    `json:"project_id"`
-	ProjectName string     `json:"project_name"`
-	StartedAt   *time.Time `json:"started_at"`
+	Key         string  `json:"key"`
+	Kind        string  `json:"kind"` // task | milestone | repo | practice | inbox
+	Title       string  `json:"title"`
+	SmallStep   string  `json:"small_step"` // a start that takes about two minutes
+	Reason      string  `json:"reason"`
+	Minutes     int     `json:"minutes"`
+	Estimated   bool    `json:"estimated"` // true when Minutes is the user's own estimate
+	ProjectID   *string `json:"project_id"`
+	ProjectName string  `json:"project_name"`
+	URL         string  `json:"url,omitempty"` // where the work happens, when it is a web page
 
 	score float64
 }
 
 const (
-	startedFor = 12 * time.Hour // how long "Start" keeps an action in front
-	skipFor    = 4 * time.Hour
-	recentWork = 48 * time.Hour
+	skipFor      = 4 * time.Hour
+	recentWork   = 48 * time.Hour
+	unfinishedIn = 72 * time.Hour // a session put down this recently is worth picking up
 )
 
 // Pick returns the single best action, or nil when there is nothing honest
@@ -76,15 +81,43 @@ func candidates(in Input) []Action {
 	}
 
 	history := summarize(in.Feedback, in.Now)
+	unfinished := map[string]core.FocusSession{}
+	for _, f := range in.Sessions {
+		if _, ok := unfinished[f.ActionKey]; !ok && f.ActionKey != "" && f.EndedAt != nil {
+			unfinished[f.ActionKey] = f // newest first, so the first one counts
+		}
+	}
 	var out []Action
 	add := func(a Action, why reasons) {
 		h := history[a.Key]
 		if h.hidden {
 			return
 		}
-		if h.startedAt != nil {
-			a.StartedAt = h.startedAt
-			why.add(60, "you already started it")
+		if f, ok := unfinished[a.Key]; ok && *f.Outcome != "done" && in.Now.Sub(*f.EndedAt) < unfinishedIn {
+			why.add(14, "you already started it")
+			if f.NextStep != "" {
+				a.SmallStep = f.NextStep // the user's own note on where to pick up
+			}
+		}
+		if !a.Estimated && a.Minutes > 10 && in.Energy == "low" && a.Kind != "practice" {
+			a.Minutes = 10
+		}
+		switch {
+		case in.Energy == "low" && a.Minutes <= 15:
+			why.add(10, "it is small enough for low energy")
+		case in.Energy == "low" && a.Minutes > 30:
+			why.add(-14, "")
+		case in.Energy == "high" && a.Minutes >= 35:
+			why.add(9, "you have the energy for it")
+		}
+		if in.Minutes > 0 && a.Minutes > in.Minutes {
+			if a.Estimated || a.Kind == "practice" {
+				why.add(-25, "")
+			} else {
+				a.Minutes = in.Minutes
+			}
+		} else if in.Minutes > 0 {
+			why.add(4, "it fits the time you have")
 		}
 		a.score = why.total - 6*float64(h.skips)
 		a.Reason = why.sentence()
@@ -181,6 +214,23 @@ func candidates(in Input) []Action {
 			Minutes: 25, ProjectID: &m.ProjectID, ProjectName: p.Name}, why)
 	}
 
+	if p := in.Practice; p != nil && p.Enabled && !p.Today && p.ThisWeek < p.PerWeek {
+		planned := fmt.Sprintf("it would be number %d of the %d you planned this week", p.ThisWeek+1, p.PerWeek)
+		if len(p.Due) > 0 {
+			d := p.Due[0]
+			why := reasons{total: 23}
+			why.add(3, "going back to a problem now is what makes it stick")
+			add(Action{Key: "practice:" + d.Slug, Kind: "practice", Title: "Solve " + d.Title + " again", ProjectName: "LeetCode",
+				SmallStep: "Say out loud how you solved " + d.Title + ". Don't write code yet.", Minutes: 15, URL: problemURL(d.Slug)}, why)
+		} else if n := p.Next; n != nil {
+			why := reasons{total: 21}
+			why.add(3, planned)
+			add(Action{Key: "practice:" + n.Slug, Kind: "practice", Title: "Try " + n.Title, ProjectName: "LeetCode",
+				SmallStep: "Open the problem and say it back in your own words.",
+				Minutes:   map[string]int{"easy": 20, "medium": 35, "hard": 45}[n.Difficulty], URL: problemURL(n.Slug)}, why)
+		}
+	}
+
 	if in.PendingInbox > 0 {
 		why := reasons{total: 4}
 		why.add(1, "nothing more pressing is waiting")
@@ -190,10 +240,11 @@ func candidates(in Input) []Action {
 	return out
 }
 
+func problemURL(slug string) string { return "https://leetcode.com/problems/" + slug + "/" }
+
 type past struct {
-	hidden    bool
-	startedAt *time.Time
-	skips     int
+	hidden bool
+	skips  int
 }
 
 func summarize(feedback []core.Feedback, now time.Time) map[string]past {
@@ -202,26 +253,13 @@ func summarize(feedback []core.Feedback, now time.Time) map[string]past {
 		h := out[f.ActionKey]
 		age := now.Sub(f.CreatedAt)
 		switch f.Response {
-		case "start":
-			for key, other := range out { // starting one thing puts down the last
-				other.startedAt = nil
-				out[key] = other
-			}
-			h.hidden, h.startedAt = false, nil
-			if age < startedFor {
-				at := f.CreatedAt
-				h.startedAt = &at
-			}
+		case "start", "stop":
+			h.hidden = false
 		case "skip":
-			h.startedAt = nil
 			h.hidden = age < skipFor
 			h.skips++
 		case "done":
-			h.startedAt = nil
 			h.hidden = age < skipFor
-		case "stop":
-			h.startedAt = nil
-			h.hidden = false
 		}
 		out[f.ActionKey] = h
 	}

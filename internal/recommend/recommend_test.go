@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"orbit/internal/core"
+	"orbit/internal/practice"
 )
 
 var now = time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
@@ -94,13 +95,57 @@ func TestFeedback(t *testing.T) {
 	if k := pickKey(t, in); k != "task:x" {
 		t.Errorf("a skip should wear off, got %s", k)
 	}
-	say("task:y", "start", time.Minute)
-	if a := Pick(Input{Now: now, Tasks: in.Tasks, Feedback: in.Feedback}); a.Key != "task:y" || a.StartedAt == nil {
-		t.Errorf("a started task should stay in front, got %+v", a)
+}
+
+func TestAPutDownSessionComesBackWithMyNote(t *testing.T) {
+	in := Input{Now: now, Tasks: []core.Task{task("x", "", ""), task("y", "", "")}, Sessions: []core.FocusSession{
+		{ActionKey: "task:y", EndedAt: ptr(now.Add(-time.Hour)), Outcome: ptr("stopped"), NextStep: "Write the empty test"}}}
+	if a := Pick(in); a.Key != "task:y" || a.SmallStep != "Write the empty test" {
+		t.Errorf("got %+v", a)
 	}
-	say("task:x", "start", 0)
-	if a := Pick(Input{Now: now, Tasks: in.Tasks, Feedback: in.Feedback}); a.Key != "task:x" {
-		t.Errorf("the latest start should win, got %s", a.Key)
+}
+
+func TestEnergyAndTime(t *testing.T) {
+	big, small := task("big", "", ""), task("small", "", "")
+	big.EstimateMinutes, small.EstimateMinutes = ptr(90), ptr(10)
+	in := Input{Tasks: []core.Task{big, small}, Energy: "low"}
+	if k := pickKey(t, in); k != "task:small" {
+		t.Errorf("low energy: %s", k)
+	}
+	in.Energy = "high"
+	if k := pickKey(t, in); k != "task:big" {
+		t.Errorf("high energy: %s", k)
+	}
+	in.Minutes = 20
+	if k := pickKey(t, in); k != "task:small" {
+		t.Errorf("only 20 minutes: %s", k)
+	}
+	// Low energy never hides a real deadline.
+	in = Input{Tasks: []core.Task{big, small}, Energy: "low"}
+	in.Tasks[0].DueOn = ptr("2026-12-22")
+	if k := pickKey(t, in); k != "task:big" {
+		t.Errorf("due today with low energy: %s", k)
+	}
+}
+
+func TestPractice(t *testing.T) {
+	sum := &practice.Summary{Enabled: true, PerWeek: 3, Next: &practice.Suggested{Slug: "two-sum", Title: "Two Sum", Difficulty: "easy"}}
+	in := Input{Practice: sum}
+	if k := pickKey(t, in); k != "practice:two-sum" {
+		t.Errorf("got %s", k)
+	}
+	sum.Due = []core.Problem{{Slug: "3sum", Title: "3Sum"}}
+	if k := pickKey(t, in); k != "practice:3sum" {
+		t.Errorf("a due review comes first, got %s", k)
+	}
+	in.Tasks = []core.Task{task("x", "", "2026-12-23")}
+	if k := pickKey(t, in); k != "task:x" {
+		t.Errorf("a deadline comes first, got %s", k)
+	}
+	in.Tasks = nil
+	sum.ThisWeek = 3
+	if k := pickKey(t, in); k != "" {
+		t.Errorf("enough for this week, got %s", k)
 	}
 }
 

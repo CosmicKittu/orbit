@@ -102,6 +102,7 @@ func TestOtherWebsitesAreKeptOut(t *testing.T) {
 
 func TestADayWithOrbit(t *testing.T) {
 	s := start(t)
+	s.call(200, "PATCH", "/settings", `{"practice":false}`)
 	if a := s.call(200, "GET", "/now", ""); a["action"] != nil {
 		t.Fatalf("a new Orbit has nothing to recommend, got %v", a)
 	}
@@ -129,11 +130,19 @@ func TestADayWithOrbit(t *testing.T) {
 		t.Fatalf("got %v", action)
 	}
 	key := action["key"].(string)
-	started := s.call(200, "POST", "/now/feedback", `{"key":"`+key+`","response":"start"}`)["action"].(map[string]any)
-	if started["started_at"] == nil {
-		t.Error("the started time is missing")
+	focus := s.call(200, "POST", "/now/feedback", `{"key":"`+key+`","response":"start","minutes":2}`)["focus"].(map[string]any)
+	if focus["title"] != "Fix login" || focus["planned_minutes"] != 2.0 {
+		t.Errorf("focus: %v", focus)
 	}
-	s.call(200, "POST", "/now/feedback", `{"key":"`+key+`","response":"done"}`)
+	s.call(200, "POST", "/focus/extend", `{"minutes":20}`)
+	s.call(200, "POST", "/focus/end", `{"outcome":"stopped","next_step":"Check the cookie flag"}`)
+	again := s.call(200, "GET", "/now", "")
+	if again["focus"] != nil || again["action"].(map[string]any)["small_step"] != "Check the cookie flag" {
+		t.Errorf("after stopping: %v", again)
+	}
+	s.call(200, "POST", "/now/feedback", `{"key":"`+key+`","response":"start"}`)
+	s.call(200, "POST", "/focus/end", `{"outcome":"done"}`)
+	s.call(404, "POST", "/focus/end", `{"outcome":"done"}`)
 
 	m := s.call(200, "POST", "/projects/"+project+"/milestones", `{"title":"Login works"}`)["id"].(string)
 	s.call(200, "PATCH", "/milestones/"+m, `{"completed":true}`)
@@ -178,4 +187,32 @@ func TestErrors(t *testing.T) {
 		t.Errorf("got %v", set)
 	}
 	s.call(200, "POST", "/projects", `{"name":"fourth fits now"}`)
+}
+
+func TestPracticeByHand(t *testing.T) {
+	s := start(t)
+	first := s.call(200, "GET", "/now", "")["action"].(map[string]any)
+	if first["kind"] != "practice" || !strings.HasPrefix(first["url"].(string), "https://leetcode.com/problems/") {
+		t.Fatalf("got %v", first)
+	}
+	p := s.call(200, "POST", "/practice/attempts", `{"problem":"https://leetcode.com/problems/two-sum/description/?x=1","result":"solved"}`)
+	if p["title"] != "Two Sum" || p["difficulty"] != "easy" || p["review_on"] == nil {
+		t.Errorf("got %v", p)
+	}
+	sum := s.call(200, "GET", "/practice", "")
+	if sum["this_week"] != 1.0 || sum["today"] != true || sum["next"].(map[string]any)["slug"] != "contains-duplicate" {
+		t.Errorf("got %v", sum)
+	}
+	if a := s.call(200, "GET", "/now", "")["action"]; a != nil {
+		t.Errorf("one problem a day is enough, got %v", a)
+	}
+	s.call(400, "POST", "/practice/attempts", `{"problem":"//","result":"solved"}`)
+	s.call(400, "POST", "/practice/attempts", `{"problem":"x","result":"won"}`)
+	s.call(200, "PATCH", "/practice/problems/two-sum", `{"review_on":""}`)
+	s.call(204, "DELETE", "/practice/problems/two-sum", "")
+	if set := s.call(200, "PATCH", "/settings", `{"leetcode_username":"https://leetcode.com/u/someone/"}`); set["leetcode_username"] != "someone" {
+		t.Errorf("got %v", set)
+	}
+	s.call(200, "PUT", "/energy", `{"level":"low"}`)
+	s.call(400, "PUT", "/energy", `{"level":"zero"}`)
 }

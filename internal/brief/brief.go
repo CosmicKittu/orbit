@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"orbit/internal/core"
+	"orbit/internal/practice"
 	"orbit/internal/recommend"
 )
 
@@ -30,16 +31,20 @@ type Store interface {
 	core.ActivityStore
 	core.RepositoryStore
 	core.SettingsStore
+	core.FocusStore
+	core.PracticeStore
 }
 
 type Service struct {
-	Store Store
-	Loc   *time.Location
-	Clock func() time.Time
+	Store    Store
+	Loc      *time.Location
+	Clock    func() time.Time
+	Practice *practice.Service
 }
 
 func New(store Store, loc *time.Location) *Service {
-	return &Service{Store: store, Loc: loc, Clock: time.Now}
+	return &Service{Store: store, Loc: loc, Clock: time.Now,
+		Practice: &practice.Service{Store: store, Loc: loc, Clock: time.Now, Client: practice.NewLeetCode()}}
 }
 
 type Home struct {
@@ -53,6 +58,31 @@ type Home struct {
 	Timeline []Moment          `json:"timeline"` // today, newest first
 	Inbox    int               `json:"inbox"`
 	Limit    int               `json:"active_limit"`
+
+	Focus     *core.FocusSession `json:"focus"`
+	Energy    *core.Energy       `json:"energy"`
+	Practice  PracticeGlance     `json:"practice"`
+	AwayDays  int                `json:"away_days"` // 7 or more after a long break, otherwise 0
+	Switching *Switching         `json:"switching"`
+	Break     string             `json:"break"` // one idea for a real break
+}
+
+// PracticeGlance is the small practice line on the homepage.
+type PracticeGlance struct {
+	Enabled  bool                `json:"enabled"`
+	Today    bool                `json:"today"`
+	ThisWeek int                 `json:"this_week"`
+	PerWeek  int                 `json:"per_week"`
+	Due      *core.Problem       `json:"due"`
+	Next     *practice.Suggested `json:"next"`
+}
+
+// Switching describes moving between several projects in a short time.
+type Switching struct {
+	Projects  int     `json:"projects"`
+	Name      string  `json:"name"` // where it started
+	Objective string  `json:"objective"`
+	ProjectID *string `json:"project_id"`
 }
 
 type LeftOff struct {
@@ -62,17 +92,20 @@ type LeftOff struct {
 	FilesFrom  string            `json:"files_from"` // changes | commit | ""
 	Commits    []core.CommitInfo `json:"commits"`
 	Tasks      []core.Task       `json:"tasks"`
+	NextStep   string            `json:"next_step"` // what you wrote when you last stopped
 }
 
 type Counts struct {
 	Commits    int `json:"commits"`
+	Problems   int `json:"problems"`
+	Focus      int `json:"focus_minutes"`
 	Tasks      int `json:"tasks"`
 	Milestones int `json:"milestones"`
 }
 
 type Moment struct {
 	At        time.Time `json:"at"`
-	Kind      string    `json:"kind"` // commit | edit | task | milestone | fix | return
+	Kind      string    `json:"kind"` // commit | edit | task | milestone | problem | focus | fix | return
 	Text      string    `json:"text"`
 	Project   string    `json:"project"`
 	ProjectID *string   `json:"project_id"`
@@ -95,9 +128,13 @@ type data struct {
 	repos      []core.Repository
 	inbox      int
 	pick       *recommend.Action
+	focus      *core.FocusSession
+	sessions   []core.FocusSession
+	energy     *core.Energy
+	practice   practice.Summary
 }
 
-func (s *Service) load(ctx context.Context) (d data, err error) {
+func (s *Service) load(ctx context.Context, minutes int) (d data, err error) {
 	d.now = s.Clock().In(s.Loc)
 	if d.settings, err = s.Store.Settings(ctx); err != nil {
 		return
@@ -117,23 +154,40 @@ func (s *Service) load(ctx context.Context) (d data, err error) {
 	if d.inbox, err = s.Store.PendingSuggestions(ctx); err != nil {
 		return
 	}
+	if d.focus, err = s.Store.CurrentFocus(ctx); err != nil {
+		return
+	}
+	if d.sessions, err = s.Store.FocusSince(ctx, d.now.AddDate(0, 0, -14)); err != nil {
+		return
+	}
+	if d.energy, err = s.Store.Energy(ctx); err != nil {
+		return
+	}
+	if d.practice, err = s.Practice.Summary(ctx); err != nil {
+		return
+	}
 	feedback, err := s.Store.FeedbackSince(ctx, d.now.Add(-48*time.Hour))
 	if err != nil {
 		return
 	}
-	d.pick = recommend.Pick(recommend.Input{Now: d.now, Projects: d.projects, Tasks: d.open, Milestones: d.milestones,
+	energy := ""
+	if d.energy != nil {
+		energy = d.energy.Level
+	}
+	d.pick = recommend.Pick(recommend.Input{Energy: energy, Minutes: minutes, Sessions: d.sessions, Practice: &d.practice, Now: d.now, Projects: d.projects, Tasks: d.open, Milestones: d.milestones,
 		Repositories: d.repos, Feedback: feedback, PendingInbox: d.inbox})
 	return
 }
 
-// Now returns the single recommendation, or nil.
-func (s *Service) Now(ctx context.Context) (*recommend.Action, error) {
-	d, err := s.load(ctx)
-	return d.pick, err
+// Now returns the running focus session, if any, and the single
+// recommendation, if any. minutes is the time available, or 0.
+func (s *Service) Now(ctx context.Context, minutes int) (*core.FocusSession, *recommend.Action, error) {
+	d, err := s.load(ctx, minutes)
+	return d.focus, d.pick, err
 }
 
 func (s *Service) Home(ctx context.Context) (Home, error) {
-	d, err := s.load(ctx)
+	d, err := s.load(ctx, 0)
 	if err != nil {
 		return Home{}, err
 	}
@@ -150,6 +204,10 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	if err != nil {
 		return Home{}, err
 	}
+	attempts, err := s.Store.AttemptsSince(ctx, d.now.AddDate(0, 0, -90))
+	if err != nil {
+		return Home{}, err
+	}
 	names := map[string]core.Project{}
 	h := Home{Now: d.pick, Inbox: d.inbox, Limit: d.settings.ActiveLimit, Projects: []core.Project{}}
 	for _, p := range d.projects {
@@ -160,10 +218,21 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	}
 	midnight := time.Date(d.now.Year(), d.now.Month(), d.now.Day(), 0, 0, 0, 0, s.Loc)
 	h.LeftOff = leftOff(d)
-	h.Today = count(events, done, d.milestones, midnight)
-	h.Week = count(events, done, d.milestones, midnight.AddDate(0, 0, -6))
-	h.Wins = wins(events, done, d.milestones, names, d.now, d.settings.QuietAfterDays)
-	h.Timeline = timeline(events, done, d.milestones, names, midnight)
+	work := work{events, done, d.milestones, attempts, d.practice.Problems, d.sessions}
+	h.Focus, h.Energy = d.focus, d.energy
+	h.Practice = PracticeGlance{Enabled: d.practice.Enabled, Today: d.practice.Today, ThisWeek: d.practice.ThisWeek, PerWeek: d.practice.PerWeek, Next: d.practice.Next}
+	if len(d.practice.Due) > 0 {
+		h.Practice.Due = &d.practice.Due[0]
+	}
+	h.AwayDays = awayDays(work, d.now)
+	h.Switching = switching(events, names, d.now)
+	if n := len(d.settings.Breaks); n > 0 {
+		h.Break = d.settings.Breaks[(d.now.YearDay()*24+d.now.Hour())%n]
+	}
+	h.Today = work.count(midnight, d.now)
+	h.Week = work.count(midnight.AddDate(0, 0, -6), d.now)
+	h.Wins = wins(work, names, d.now, d.settings.QuietAfterDays)
+	h.Timeline = timeline(work, names, midnight)
 	h.Remember = remember(d, ideas)
 	return h, nil
 }
@@ -198,6 +267,14 @@ func leftOff(d data) *LeftOff {
 			}
 		}
 	}
+	for _, f := range d.sessions {
+		if f.ProjectID != nil && *f.ProjectID == out.Project.ID && f.EndedAt != nil {
+			if *f.Outcome != "done" {
+				out.NextStep = f.NextStep
+			}
+			break
+		}
+	}
 	for _, t := range d.open {
 		if t.ProjectID != nil && *t.ProjectID == out.Project.ID && len(out.Tasks) < 3 {
 			out.Tasks = append(out.Tasks, t)
@@ -206,44 +283,151 @@ func leftOff(d data) *LeftOff {
 	return out
 }
 
-func count(events []core.Event, done []core.Task, ms []core.Milestone, since time.Time) (c Counts) {
-	for _, e := range events {
+// work is everything that counts as having done something.
+type work struct {
+	events     []core.Event // newest first
+	done       []core.Task
+	milestones []core.Milestone
+	attempts   []core.Attempt // newest first
+	problems   []core.Problem
+	sessions   []core.FocusSession // newest first
+}
+
+// Minutes is how long a session really lasted. A running session counts up
+// to now, but never past what was planned.
+func Minutes(f core.FocusSession, now time.Time) int {
+	end := now
+	if f.EndedAt != nil {
+		end = *f.EndedAt
+	} else if planned := f.StartedAt.Add(time.Duration(f.PlannedMinutes) * time.Minute); planned.Before(now) {
+		end = planned
+	}
+	return max(0, int(end.Sub(f.StartedAt).Minutes()))
+}
+
+func (w work) count(since, now time.Time) (c Counts) {
+	for _, e := range w.events {
 		if e.Kind == "commit" && !e.OccurredAt.Before(since) {
 			c.Commits++
 		}
 	}
-	for _, t := range done {
+	for _, t := range w.done {
 		if t.CompletedAt != nil && !t.CompletedAt.Before(since) {
 			c.Tasks++
 		}
 	}
-	for _, m := range ms {
+	for _, m := range w.milestones {
 		if m.CompletedAt != nil && !m.CompletedAt.Before(since) {
 			c.Milestones++
 		}
 	}
+	solved := map[string]bool{}
+	for _, a := range w.attempts {
+		if a.Result != "failed" && !a.At.Before(since) {
+			solved[a.ProblemID] = true
+		}
+	}
+	c.Problems = len(solved)
+	for _, f := range w.sessions {
+		if !f.StartedAt.Before(since) {
+			c.Focus += Minutes(f, now)
+		}
+	}
 	return c
+}
+
+// awayDays is the length of the current break when it is a week or more and
+// something happened before it. Otherwise it is 0.
+func awayDays(w work, now time.Time) int {
+	var last time.Time
+	see := func(t time.Time) {
+		if t.After(last) {
+			last = t
+		}
+	}
+	for _, e := range w.events {
+		see(e.OccurredAt)
+	}
+	for _, a := range w.attempts {
+		see(a.At)
+	}
+	for _, f := range w.sessions {
+		see(f.StartedAt)
+	}
+	for _, t := range w.done {
+		if t.CompletedAt != nil {
+			see(*t.CompletedAt)
+		}
+	}
+	for _, m := range w.milestones {
+		if m.CompletedAt != nil {
+			see(*m.CompletedAt)
+		}
+	}
+	if days := int(now.Sub(last).Hours() / 24); !last.IsZero() && days >= 7 {
+		return days
+	}
+	return 0
+}
+
+// switching notices four or more moves between at least three projects in
+// three hours, and remembers where it began.
+func switching(events []core.Event, projects map[string]core.Project, now time.Time) *Switching {
+	seen := map[string]bool{}
+	moves, last, first := 0, "", ""
+	for _, e := range slices.Backward(events) {
+		if e.ProjectID == nil || now.Sub(e.OccurredAt) > 3*time.Hour {
+			continue
+		}
+		if first == "" {
+			first = *e.ProjectID
+		}
+		if last != "" && *e.ProjectID != last {
+			moves++
+		}
+		last = *e.ProjectID
+		seen[last] = true
+	}
+	if moves < 4 || len(seen) < 3 {
+		return nil
+	}
+	p := projects[first]
+	return &Switching{Projects: len(seen), Name: p.Name, Objective: p.Objective, ProjectID: &p.ID}
 }
 
 var fixCommit = regexp.MustCompile(`(?i)^(?:fix(?:es|ed)?|bugfix|hotfix)\b(?:\([^)]*\))?!?:?\s+\S`)
 
 // wins picks recent accomplishments. Every line comes from a completed item,
 // a commit message, or a measured gap between two dates.
-func wins(events []core.Event, done []core.Task, ms []core.Milestone, projects map[string]core.Project, now time.Time, quietDays int) []Moment {
+func wins(w work, projects map[string]core.Project, now time.Time, quietDays int) []Moment {
 	since := now.AddDate(0, 0, -winDays)
 	var out []Moment
-	for _, m := range ms {
+	for _, m := range w.milestones {
 		if m.CompletedAt != nil && m.CompletedAt.After(since) {
 			out = append(out, Moment{*m.CompletedAt, "milestone", m.Title, projects[m.ProjectID].Name, &m.ProjectID})
 		}
 	}
-	for _, t := range done {
+	for _, t := range w.done {
 		if t.CompletedAt != nil && t.CompletedAt.After(since) {
 			out = append(out, Moment{*t.CompletedAt, "task", t.Title, t.ProjectName, t.ProjectID})
 		}
 	}
+	titles := map[string]core.Problem{}
+	for _, p := range w.problems {
+		titles[p.ID] = p
+	}
+	for _, a := range w.attempts {
+		if a.Result != "failed" && a.At.After(since) {
+			p := titles[a.ProblemID]
+			label := "LeetCode"
+			if p.Difficulty != "" {
+				label += ", " + p.Difficulty
+			}
+			out = append(out, Moment{a.At, "problem", "Solved " + p.Title, label, nil})
+		}
+	}
 	newer := map[string]time.Time{} // per project, the event after the one being read
-	for _, e := range events {      // newest first
+	for _, e := range w.events {    // newest first
 		if e.Kind == "commit" && e.OccurredAt.After(since) && fixCommit.MatchString(e.Title) {
 			out = append(out, Moment{e.OccurredAt, "fix", e.Title, e.ProjectName, e.ProjectID})
 		}
@@ -257,7 +441,7 @@ func wins(events []core.Event, done []core.Task, ms []core.Milestone, projects m
 		}
 		newer[*e.ProjectID] = e.OccurredAt
 	}
-	rank := map[string]int{"milestone": 0, "return": 1, "task": 2, "fix": 3}
+	rank := map[string]int{"milestone": 0, "return": 1, "problem": 2, "task": 2, "fix": 3}
 	slices.SortStableFunc(out, func(a, b Moment) int {
 		return cmp.Or(cmp.Compare(rank[a.Kind], rank[b.Kind]), b.At.Compare(a.At))
 	})
@@ -266,7 +450,7 @@ func wins(events []core.Event, done []core.Task, ms []core.Milestone, projects m
 	return append([]Moment{}, out...)
 }
 
-func timeline(events []core.Event, done []core.Task, ms []core.Milestone, projects map[string]core.Project, midnight time.Time) []Moment {
+func timeline(w work, projects map[string]core.Project, midnight time.Time) []Moment {
 	out := []Moment{}
 	type group struct {
 		index int
@@ -274,7 +458,7 @@ func timeline(events []core.Event, done []core.Task, ms []core.Milestone, projec
 		first string
 	}
 	groups := map[string]*group{} // edits in one project and hour become one line
-	for _, e := range events {
+	for _, e := range w.events {
 		if e.OccurredAt.Before(midnight) {
 			continue
 		}
@@ -300,14 +484,34 @@ func timeline(events []core.Event, done []core.Task, ms []core.Milestone, projec
 		}
 		out[g.index].Text = text
 	}
-	for _, t := range done {
+	for _, t := range w.done {
 		if t.CompletedAt != nil && !t.CompletedAt.Before(midnight) {
 			out = append(out, Moment{*t.CompletedAt, "task", "Finished: " + t.Title, t.ProjectName, t.ProjectID})
 		}
 	}
-	for _, m := range ms {
+	for _, m := range w.milestones {
 		if m.CompletedAt != nil && !m.CompletedAt.Before(midnight) {
 			out = append(out, Moment{*m.CompletedAt, "milestone", "Milestone reached: " + m.Title, projects[m.ProjectID].Name, &m.ProjectID})
+		}
+	}
+	titles := map[string]string{}
+	for _, p := range w.problems {
+		titles[p.ID] = p.Title
+	}
+	for _, a := range w.attempts {
+		if !a.At.Before(midnight) {
+			text := "Worked on " + titles[a.ProblemID]
+			if a.Result == "solved" {
+				text = "Solved " + titles[a.ProblemID]
+			}
+			out = append(out, Moment{a.At, "problem", text, "LeetCode", nil})
+		}
+	}
+	for _, f := range w.sessions {
+		if f.EndedAt != nil && !f.StartedAt.Before(midnight) {
+			if n := Minutes(f, *f.EndedAt); n >= 1 {
+				out = append(out, Moment{*f.EndedAt, "focus", fmt.Sprintf("Focused for %d min: %s", n, f.Title), f.ProjectName, f.ProjectID})
+			}
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Moment) int { return b.At.Compare(a.At) })
@@ -427,6 +631,12 @@ func (s *Service) Export(ctx context.Context) (map[string]any, error) {
 	put("repositories", repos, e)
 	events, e := s.Store.Events(ctx, time.UnixMilli(0), s.Clock().AddDate(1, 0, 0), nil, -1)
 	put("activity", events, e)
+	focus, e := s.Store.FocusSince(ctx, time.UnixMilli(0))
+	put("focus_sessions", focus, e)
+	problems, e := s.Store.Problems(ctx)
+	put("problems", problems, e)
+	attempts, e := s.Store.AttemptsSince(ctx, time.UnixMilli(0))
+	put("problem_attempts", attempts, e)
 	settings, e := s.Store.Settings(ctx)
 	put("settings", settings, e)
 	return out, err

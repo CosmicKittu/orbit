@@ -34,6 +34,10 @@ Usage:
       --start               start it
       --skip                show something else
       --done                mark it finished
+      --minutes 20          only what fits in the time you have
+  orbit focus "write tests"  Start a focus session. Without words, on the suggestion
+      --minutes 25
+      --stop "next step"    put it down, with a note on where to pick up
   orbit dump "a thought"    Save a thought. Works even when Orbit isn't running
   orbit capture             Save a thought from a small window, for a shortcut
   orbit status              Is everything working?
@@ -69,6 +73,8 @@ func Run(args []string, version string) int {
 		return app.daemon(version)
 	case "now":
 		return app.now(args[1:])
+	case "focus":
+		return app.focus(args[1:])
 	case "dump":
 		return app.dump(args[1:])
 	case "capture":
@@ -125,6 +131,7 @@ func (a *app) now(args []string) int {
 	start := fs.Bool("start", false, "")
 	skip := fs.Bool("skip", false, "")
 	done := fs.Bool("done", false, "")
+	minutes := fs.Int("minutes", 0, "")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -143,15 +150,28 @@ func (a *app) now(args []string) int {
 		return 2
 	}
 
-	var res struct {
-		Action *recommend.Action `json:"action"`
+	path := "/api/v1/now"
+	if *minutes != 0 {
+		path += fmt.Sprintf("?minutes=%d", *minutes)
 	}
-	if err := a.client.get("/api/v1/now", &res); err != nil {
+	var res nowAnswer
+	if err := a.client.get(path, &res); err != nil {
 		return a.fail(err)
+	}
+	if res.Focus != nil && (response == "" || response == "done") {
+		if response == "" {
+			a.printFocus(*res.Focus)
+			return 0
+		}
+		if err := a.client.send("POST", "/api/v1/focus/end", map[string]string{"outcome": "done"}, &struct{}{}); err != nil {
+			return a.fail(err)
+		}
+		fmt.Fprintf(a.out, "Finished: %s\n", a.bold(res.Focus.Title))
+		return 0
 	}
 	if res.Action != nil && response != "" {
 		current := *res.Action
-		if err := a.client.send("POST", "/api/v1/now/feedback", map[string]string{"key": current.Key, "response": response}, &res); err != nil {
+		if err := a.client.send("POST", "/api/v1/now/feedback", map[string]any{"key": current.Key, "response": response, "minutes": current.Minutes}, &res); err != nil {
 			return a.fail(err)
 		}
 		switch response {
@@ -159,13 +179,90 @@ func (a *app) now(args []string) int {
 			fmt.Fprintf(a.out, "%s\n%s\n", a.bold(current.SmallStep), a.dim("Two minutes is enough. It leads into: "+current.Title))
 			return 0
 		case "start":
-			fmt.Fprintf(a.out, "Started: %s\n", a.bold(current.Title))
+			fmt.Fprintf(a.out, "Started: %s\n%s\n", a.bold(current.Title), a.dim(current.SmallStep))
 			return 0
 		case "done":
 			fmt.Fprintf(a.out, "Finished: %s\n\n", a.bold(current.Title))
 		}
 	}
 	a.printAction(res.Action)
+	return 0
+}
+
+type nowAnswer struct {
+	Focus  *core.FocusSession `json:"focus"`
+	Action *recommend.Action  `json:"action"`
+}
+
+func (a *app) printFocus(f core.FocusSession) {
+	left := time.Until(f.StartedAt.Add(time.Duration(f.PlannedMinutes) * time.Minute)).Round(time.Minute)
+	fmt.Fprintf(a.out, "You are on: %s\n", a.bold(f.Title))
+	if left > 0 {
+		fmt.Fprintf(a.out, "%d min left\n", int(left.Minutes()))
+	} else {
+		fmt.Fprintln(a.out, "The time you planned is over. Keep going, or stop here.")
+	}
+	fmt.Fprintln(a.out, a.dim(`Finished? orbit now --done   Stopping? orbit focus --stop "where to pick up"`))
+}
+
+func (a *app) focus(args []string) int {
+	fs := flag.NewFlagSet("focus", flag.ContinueOnError)
+	fs.SetOutput(a.err)
+	fs.Usage = func() { fmt.Fprint(a.err, usage) }
+	minutes := fs.Int("minutes", 0, "")
+	stop := fs.Bool("stop", false, "")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	words := strings.TrimSpace(strings.Join(fs.Args(), " "))
+	var res nowAnswer
+	if err := a.client.get("/api/v1/now", &res); err != nil {
+		return a.fail(err)
+	}
+	if *stop {
+		if res.Focus == nil {
+			fmt.Fprintln(a.out, "No focus session is running.")
+			return 0
+		}
+		var ended core.FocusSession
+		if err := a.client.send("POST", "/api/v1/focus/end", map[string]string{"outcome": "stopped", "next_step": words}, &ended); err != nil {
+			return a.fail(err)
+		}
+		fmt.Fprintf(a.out, "Put down: %s\n", ended.Title)
+		if words != "" {
+			fmt.Fprintln(a.out, a.dim("Next time you start with: "+words))
+		}
+		return 0
+	}
+	if words == "" {
+		if res.Focus != nil {
+			a.printFocus(*res.Focus)
+			return 0
+		}
+		if res.Action == nil {
+			fmt.Fprintln(a.err, `orbit focus: say what you want to focus on, like orbit focus "write tests"`)
+			return 2
+		}
+		if *minutes == 0 {
+			*minutes = res.Action.Minutes
+		}
+		body := map[string]any{"key": res.Action.Key, "response": "start", "minutes": *minutes}
+		if err := a.client.send("POST", "/api/v1/now/feedback", body, &res); err != nil {
+			return a.fail(err)
+		}
+		if res.Focus != nil {
+			a.printFocus(*res.Focus)
+		}
+		return 0
+	}
+	var started core.FocusSession
+	if err := a.client.send("POST", "/api/v1/focus", map[string]any{"title": words, "minutes": *minutes}, &started); err != nil {
+		return a.fail(err)
+	}
+	a.printFocus(started)
 	return 0
 }
 
@@ -183,11 +280,11 @@ func (a *app) printAction(x *recommend.Action) {
 	if x.ProjectName != "" {
 		about = x.ProjectName + ", " + about
 	}
-	if x.StartedAt != nil {
-		about += ", started " + ago(*x.StartedAt)
-	}
 	fmt.Fprintln(a.out, about)
 	fmt.Fprintln(a.out, a.dim(x.Reason))
+	if x.URL != "" {
+		fmt.Fprintln(a.out, x.URL)
+	}
 	fmt.Fprintln(a.out, a.dim("Too much? orbit now --small"))
 }
 

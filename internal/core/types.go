@@ -246,10 +246,18 @@ type Settings struct {
 	ActiveLimit     int      `json:"active_limit"`
 	QuietAfterDays  int      `json:"quiet_after_days"`
 	RootsConfigured bool     `json:"roots_configured"` // false until roots were detected or set
+
+	Practice         bool     `json:"practice"`          // suggest coding problems
+	PracticePerWeek  int      `json:"practice_per_week"` // enough is enough after this many
+	LeetCodeUsername string   `json:"leetcode_username"`
+	Breaks           []string `json:"breaks"` // things that restore more than scrolling does
 }
 
 func DefaultSettings() Settings {
-	return Settings{ScanRoots: []string{}, GitTracking: true, GitEmails: []string{}, ActiveLimit: 3, QuietAfterDays: 14}
+	return Settings{ScanRoots: []string{}, GitTracking: true, GitEmails: []string{}, ActiveLimit: 3, QuietAfterDays: 14,
+		Practice: true, PracticePerWeek: 3,
+		Breaks: []string{"Walk around for five minutes", "Make tea", "Stretch your neck and shoulders", "Listen to one song, eyes closed",
+			"Look out of a window", "Doodle something", "Drink a glass of water", "Look up one small science question"}}
 }
 
 type SettingsPatch struct {
@@ -258,4 +266,52 @@ type SettingsPatch struct {
 	GitEmails      *[]string `json:"git_emails"`
 	ActiveLimit    *int      `json:"active_limit"`
 	QuietAfterDays *int      `json:"quiet_after_days"`
+
+	Practice         *bool     `json:"practice"`
+	PracticePerWeek  *int      `json:"practice_per_week"`
+	LeetCodeUsername *string   `json:"leetcode_username"`
+	Breaks           *[]string `json:"breaks"`
+}
+
+// Energy is how the user feels right now. It fades by itself.
+type Energy struct {
+	Level string    `json:"level"` // low | medium | high
+	SetAt time.Time `json:"set_at"`
+}
+
+// EnergyLasts is how long a chosen level is believed.
+const EnergyLasts = 4 * time.Hour
+
+type FocusSession struct {
+	ID             string     `json:"id"`
+	ActionKey      string     `json:"action_key"`
+	Title          string     `json:"title"`
+	ProjectID      *string    `json:"project_id"`
+	ProjectName    string     `json:"project_name"`
+	PlannedMinutes int        `json:"planned_minutes"`
+	StartedAt      time.Time  `json:"started_at"`
+	EndedAt        *time.Time `json:"ended_at"`
+	Outcome        *string    `json:"outcome"`
+	NextStep       string     `json:"next_step"`
+}
+
+type Problem struct {
+	ID          string     `json:"id"`
+	Slug        string     `json:"slug"`
+	Title       string     `json:"title"`
+	Difficulty  string     `json:"difficulty"`
+	Topics      []string   `json:"topics"`
+	Notes       string     `json:"notes"`
+	ReviewStage int        `json:"review_stage"`
+	ReviewOn    *string    `json:"review_on"`
+	LastTriedAt *time.Time `json:"last_tried_at"`
+	Attempts    int        `json:"attempts"`
+}
+
+type Attempt struct {
+	ProblemID  string    `json:"problem_id"`
+	At         time.Time `json:"at"`
+	Result     string    `json:"result"` // solved | struggled | failed
+	Source     string    `json:"source"`
+	ExternalID string    `json:"-"`
 }

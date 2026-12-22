@@ -30,6 +30,8 @@ const (
 	spoolEvery  = time.Minute
 	backupEvery = 6 * time.Hour // makes at most one file a day
 	keepBackups = 7
+
+	practiceEvery = 2 * time.Hour
 )
 
 // Run serves until ctx ends, then finishes open requests and jobs.
@@ -69,7 +71,10 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		return backup(ctx, store, cfg.Backups(), time.Now())
 	}})
 
-	a := &api.API{Store: store, Brief: brief.New(store, time.Local), Watcher: watcher, Scheduler: sched, Log: log,
+	briefing := brief.New(store, time.Local)
+	sched.Add(schedule.Job{Name: api.PracticeJob, Every: practiceEvery, Run: briefing.Practice.Sync})
+
+	a := &api.API{Store: store, Brief: briefing, Watcher: watcher, Scheduler: sched, Log: log,
 		Version: version, StartedAt: time.Now().UTC(), Database: cfg.Database()}
 	server := &http.Server{
 		Handler:           a.Handler(webui.Handler()),

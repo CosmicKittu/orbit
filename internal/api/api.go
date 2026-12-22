@@ -86,6 +86,8 @@ func (a *API) Handler(site http.Handler) http.Handler {
 	route("PATCH /api/v1/repositories/{id}", a.patchRepository)
 	route("POST /api/v1/scan", a.scan)
 
+	a.focusRoutes(route)
+
 	route("GET /api/v1/settings", func(_ http.ResponseWriter, r *http.Request) (any, error) { return a.Store.Settings(r.Context()) })
 	route("PATCH /api/v1/settings", a.patchSettings)
 	route("GET /api/v1/export", a.export)
@@ -216,7 +218,7 @@ func (a *API) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	return map[string]any{
 		"version": a.Version, "started_at": a.StartedAt, "database": a.Database, "database_bytes": size,
-		"integrations": map[string]any{"git": a.Watcher.Status()}, "jobs": a.Scheduler.Statuses(),
+		"integrations": map[string]any{"git": a.Watcher.Status(), "leetcode": a.Brief.Practice.Client.Status()}, "jobs": a.Scheduler.Statuses(),
 	}, nil
 }
 
@@ -224,55 +226,6 @@ func (a *API) home(_ http.ResponseWriter, r *http.Request) (any, error) {
 	// Looking at the page is a good moment to notice work done since.
 	a.Scheduler.TriggerIfOlder(ScanJob, time.Minute)
 	return a.Brief.Home(r.Context())
-}
-
-func (a *API) now(_ http.ResponseWriter, r *http.Request) (any, error) {
-	action, err := a.Brief.Now(r.Context())
-	return map[string]any{"action": action}, err
-}
-
-func (a *API) feedback(_ http.ResponseWriter, r *http.Request) (any, error) {
-	var in struct {
-		Key      string `json:"key"`
-		Response string `json:"response"`
-	}
-	if err := decode(r, &in); err != nil {
-		return nil, err
-	}
-	if !slices.Contains([]string{"start", "skip", "smaller", "done", "stop"}, in.Response) {
-		return nil, core.InvalidError("The response must be start, skip, smaller, done or stop.")
-	}
-	ctx := r.Context()
-	kind, id, _ := strings.Cut(in.Key, ":")
-	yes, done := true, "done"
-	var err error
-	switch kind {
-	case "task":
-		if in.Response == "done" {
-			_, err = a.Store.UpdateTask(ctx, id, core.TaskPatch{Status: &done})
-		} else {
-			_, err = a.Store.Task(ctx, id)
-		}
-	case "milestone":
-		// An empty patch only checks that it exists.
-		patch := core.MilestonePatch{}
-		if in.Response == "done" {
-			patch.Completed = &yes
-		}
-		_, err = a.Store.UpdateMilestone(ctx, id, patch)
-	case "repo":
-		_, err = a.Store.Repository(ctx, id)
-	case "inbox":
-	default:
-		err = core.InvalidError("That isn't something Orbit recommended.")
-	}
-	if err != nil {
-		return nil, err
-	}
-	if err := a.Store.AddFeedback(ctx, core.Feedback{ActionKey: in.Key, Response: in.Response, CreatedAt: time.Now()}); err != nil {
-		return nil, err
-	}
-	return a.now(nil, r)
 }
 
 func (a *API) listCaptures(_ http.ResponseWriter, r *http.Request) (any, error) {
@@ -473,8 +426,38 @@ func (a *API) patchSettings(_ http.ResponseWriter, r *http.Request) (any, error)
 		}
 		set.QuietAfterDays = *in.QuietAfterDays
 	}
+	if in.Practice != nil {
+		set.Practice = *in.Practice
+	}
+	if in.PracticePerWeek != nil {
+		if *in.PracticePerWeek < 1 || *in.PracticePerWeek > 30 {
+			return nil, core.InvalidError("Choose between 1 and 30 problems a week.")
+		}
+		set.PracticePerWeek = *in.PracticePerWeek
+	}
+	if in.LeetCodeUsername != nil {
+		name := strings.TrimSpace(*in.LeetCodeUsername)
+		if _, after, ok := strings.Cut(name, "leetcode.com/"); ok { // a pasted profile link
+			name = strings.Trim(strings.TrimPrefix(after, "u/"), "/")
+		}
+		if strings.ContainsAny(name, "/ ?#") || len(name) > 60 {
+			return nil, core.InvalidError("Write your LeetCode username, or paste the link to your profile.")
+		}
+		set.LeetCodeUsername = name
+	}
+	if in.Breaks != nil {
+		set.Breaks = []string{}
+		for _, b := range *in.Breaks {
+			if b = strings.TrimSpace(b); b != "" && len(b) <= 200 {
+				set.Breaks = append(set.Breaks, b)
+			}
+		}
+	}
 	if err := a.Store.SaveSettings(r.Context(), set); err != nil {
 		return nil, err
+	}
+	if in.LeetCodeUsername != nil || in.Practice != nil {
+		a.Scheduler.Trigger(PracticeJob)
 	}
 	a.Scheduler.Trigger(ScanJob)
 	return set, nil

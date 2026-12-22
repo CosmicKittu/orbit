@@ -15,6 +15,8 @@ type Store interface {
 	ActivityStore
 	RepositoryStore
 	SettingsStore
+	FocusStore
+	PracticeStore
 	Backup(ctx context.Context, path string) error
 	Size(ctx context.Context) (int64, error)
 	Close() error
@@ -88,4 +90,29 @@ type RepositoryStore interface {
 type SettingsStore interface {
 	Settings(ctx context.Context) (Settings, error)
 	SaveSettings(ctx context.Context, s Settings) error
+	// Energy returns nil when nothing was chosen recently.
+	Energy(ctx context.Context) (*Energy, error)
+	SetEnergy(ctx context.Context, level string) error
+}
+
+type FocusStore interface {
+	// CurrentFocus returns nil when no session is running. It closes a session
+	// that was forgotten long ago.
+	CurrentFocus(ctx context.Context) (*FocusSession, error)
+	// StartFocus ends a running session first; there is only ever one.
+	StartFocus(ctx context.Context, f FocusSession) (FocusSession, error)
+	ExtendFocus(ctx context.Context, minutes int) (*FocusSession, error)
+	EndFocus(ctx context.Context, outcome, nextStep string) (*FocusSession, error)
+	FocusSince(ctx context.Context, since time.Time) ([]FocusSession, error)
+}
+
+type PracticeStore interface {
+	Problems(ctx context.Context) ([]Problem, error)
+	Problem(ctx context.Context, slug string) (Problem, error)
+	// SaveProblem inserts or updates by slug and returns the stored row.
+	SaveProblem(ctx context.Context, p Problem) (Problem, error)
+	DeleteProblem(ctx context.Context, slug string) error
+	// AddAttempt reports false when this attempt was already known.
+	AddAttempt(ctx context.Context, a Attempt) (bool, error)
+	AttemptsSince(ctx context.Context, since time.Time) ([]Attempt, error)
 }
