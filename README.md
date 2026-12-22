@@ -17,7 +17,7 @@ It runs on your own Linux laptop as one small background program with a website 
 On CachyOS or Arch:
 
 ```sh
-sudo pacman -S --needed go nodejs npm make git kdialog
+sudo pacman -S --needed go nodejs npm make git kdialog libnotify
 git clone https://github.com/CosmicKittu/orbit && cd orbit
 ./install.sh
 ```

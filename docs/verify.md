@@ -8,6 +8,7 @@ These need your machine, your accounts or your phone, so they could not be teste
 - [ ] Your repositories appear on the Projects page. If not, add their folder in Settings.
 - [ ] `Meta+Shift+Space` opens a small window, and a thought typed there appears under Ideas.
 - [ ] "Resume" on the homepage opens the project in your editor.
+- [ ] Start a two-minute session and look elsewhere. A notification says when the time is up.
 - [ ] After you log out and in, `orbit status` says that everything works.
 
 ## When you turn it on

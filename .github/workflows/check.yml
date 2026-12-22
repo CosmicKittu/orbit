@@ -50,3 +50,29 @@ jobs:
           docker logs copy
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/tasks)" = 401
           curl -fs http://127.0.0.1:8080/login | grep -q 'Sign in'
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: The installer sets up a running service, and removes it again
+        run: |
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
+          for _ in $(seq 20); do systemctl --user is-system-running >/dev/null 2>&1 && break; sleep 0.5; done
+          ./install.sh
+          sleep 3
+          systemctl --user is-active orbit
+          systemctl --user is-enabled orbit
+          curl -fs http://127.0.0.1:4747/ | grep -q Orbit
+          ~/.local/bin/orbit dump "A sample thought"
+          ~/.local/bin/orbit status
+          systemctl --user show orbit -p MemoryCurrent -p CPUUsageNSec
+          systemctl --user restart orbit && sleep 2 && ~/.local/bin/orbit now
+          ./install.sh --uninstall
+          ! systemctl --user is-active orbit
+          test -f ~/.local/share/orbit/orbit.db

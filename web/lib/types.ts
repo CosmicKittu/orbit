@@ -266,6 +266,7 @@ export type Settings = {
   github_username: string
   keep_days: number
   editor: string
+  focus_bell: boolean
   copy_url: string
   phone_sync: boolean
   learning_sites: string[]

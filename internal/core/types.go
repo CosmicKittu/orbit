@@ -268,6 +268,7 @@ type Settings struct {
 	AIRequests int    `json:"ai_requests"`  // most requests in one day
 	AITokens   int    `json:"ai_tokens"`    // most tokens in one day
 
+	FocusBell     bool     `json:"focus_bell"`     // one notification when a session's time is up
 	CopyURL       string   `json:"copy_url"`       // the user's own server, or empty
 	PhoneSync     bool     `json:"phone_sync"`     // listen on the local network for a paired phone
 	LearningSites []string `json:"learning_sites"` // pages here count as learning
@@ -289,7 +290,7 @@ var (
 )
 
 func DefaultSettings() Settings {
-	return Settings{LearningSites: defaultSites, LearningWords: defaultWords, ScanRoots: []string{}, GitTracking: true, GitEmails: []string{}, ActiveLimit: 3, QuietAfterDays: 14,
+	return Settings{FocusBell: true, LearningSites: defaultSites, LearningWords: defaultWords, ScanRoots: []string{}, GitTracking: true, GitEmails: []string{}, ActiveLimit: 3, QuietAfterDays: 14,
 		Practice: true, PracticePerWeek: 3, AppTracking: true, ExcludedApps: []string{},
 		AIProvider: "gemini", AIPreview: true, AIRequests: 40, AITokens: 100_000,
 		Breaks: []string{"Walk around for five minutes", "Make tea", "Stretch your neck and shoulders", "Listen to one song, eyes closed",
@@ -314,6 +315,7 @@ type SettingsPatch struct {
 	KeepDays       *int      `json:"keep_days"`
 	Editor         *string   `json:"editor"`
 
+	FocusBell     *bool     `json:"focus_bell"`
 	CopyURL       *string   `json:"copy_url"`
 	PhoneSync     *bool     `json:"phone_sync"`
 	LearningSites *[]string `json:"learning_sites"`

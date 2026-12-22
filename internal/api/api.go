@@ -491,6 +491,9 @@ func (a *API) patchSettings(_ http.ResponseWriter, r *http.Request) (any, error)
 	if err := a.checkAISettings(in, &set); err != nil {
 		return nil, err
 	}
+	if in.FocusBell != nil {
+		set.FocusBell = *in.FocusBell
+	}
 	if in.CopyURL != nil {
 		set.CopyURL = ""
 		if strings.TrimSpace(*in.CopyURL) != "" {

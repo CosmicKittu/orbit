@@ -11,13 +11,14 @@ Tested means: automatic tests on every push, with the real program, a real brows
 - **Looking back:** timeline, search, sessions, journal, weekly changelog, decisions, Ask Orbit, learning page, 12-week trends, portfolio.
 - **Browser extension:** in Chromium.
 - **Android app:** on an Android 15 emulator against a real Orbit: pairing, encryption, sync, the ten-second pause.
+- **LeetCode, live:** reaching a public profile, a name that doesn't exist, and all 54 problems on the path. A profile with recent solves was only tested with sample answers.
 - **Copy on the web:** against a real PostgreSQL, and as a container.
 
 ## Tested only against stand-ins
 
 No live account was used. The stand-ins follow each service's documentation or source code.
 
-- NVIDIA and Gemini answers, LeetCode, GitHub, Google Calendar, ActivityWatch.
+- NVIDIA and Gemini answers, GitHub, Google Calendar, ActivityWatch.
 
 ## Untested
 

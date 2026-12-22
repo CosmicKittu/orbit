@@ -117,6 +117,9 @@ function Form({ settings }: { settings: Settings }) {
         <label className="mt-5 flex items-center gap-3">
           <Switch checked={settings.practice} onCheckedChange={(practice) => void save({ practice })} /> Suggest LeetCode practice
         </label>
+        <label className="mt-3 flex items-center gap-3">
+          <Switch checked={settings.focus_bell} onCheckedChange={(focus_bell) => void save({ focus_bell })} /> Notify me once when a focus session&apos;s time is up
+        </label>
       </Section>
       <AISettings settings={settings} save={save} />
       <Tracking settings={settings} save={save} />

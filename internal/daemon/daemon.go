@@ -43,6 +43,7 @@ const (
 	pruneEvery    = 12 * time.Hour
 	calendarEvery = 30 * time.Minute
 	journalEvery  = time.Hour
+	bellEvery     = 20 * time.Second
 	copyEvery     = 15 * time.Minute
 	sortEvery     = 15 * time.Minute
 )
@@ -102,6 +103,9 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		_, err = store.Prune(ctx, time.Now().AddDate(0, 0, -set.KeepDays))
 		return err
 	}})
+
+	ring := &bell{store: store, now: time.Now, ring: notifySend}
+	sched.Add(schedule.Job{Name: "end of focus", Every: bellEvery, Run: ring.check})
 
 	cal := calendar.New(store, func() string { return keys.Get("calendar") }, time.Local)
 	sched.Add(schedule.Job{Name: api.CalendarJob, Every: calendarEvery, Run: cal.Sync})
