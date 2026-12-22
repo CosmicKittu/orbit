@@ -410,7 +410,7 @@ func awayDays(w work, now time.Time) int {
 	for _, e := range w.events {
 		// Having a program open is not yet doing something, and calendar
 		// entries happen without anyone.
-		if e.Kind != "app_used" && e.Kind != "calendar" || e.ProjectID != nil {
+		if e.Kind != "app_used" && e.Kind != "calendar" && e.Source != "phone" || e.ProjectID != nil {
 			see(e.OccurredAt)
 		}
 	}
@@ -528,7 +528,7 @@ func timeline(w work, projects map[string]core.Project, midnight time.Time, limi
 	}
 	groups := map[string]*group{} // edits in one project and hour become one line
 	for _, e := range w.events {
-		if e.OccurredAt.Before(midnight) || e.Kind == "app_used" || e.Kind == "calendar" {
+		if e.OccurredAt.Before(midnight) || e.Kind == "app_used" || e.Kind == "calendar" || e.Source == "phone" {
 			continue
 		}
 		if e.Kind != "file_changed" {

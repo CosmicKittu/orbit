@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { send, useApi } from "@/lib/api"
-import { clock } from "@/lib/format"
+import { clock, plural } from "@/lib/format"
 import type { Settings, Status } from "@/lib/types"
 
 export function SettingsView() {
@@ -120,6 +120,17 @@ function Form({ settings }: { settings: Settings }) {
       </Section>
       <AISettings settings={settings} save={save} />
       <Tracking settings={settings} save={save} />
+      <Section title="What counts as learning">
+        <p className="mb-4 max-w-prose text-muted-foreground">Used by the browser extension. Pages anywhere else are never sent to Orbit.</p>
+        <details>
+          <summary className="w-fit cursor-pointer hover:text-primary">{plural(settings.learning_sites.length, "site")}</summary>
+          <div className="mt-3"><EditableList items={settings.learning_sites} placeholder="go.dev" label="Site" mono onChange={(learning_sites) => save({ learning_sites })} /></div>
+        </details>
+        <details className="mt-3">
+          <summary className="w-fit cursor-pointer hover:text-primary">{plural(settings.learning_words.length, "word")} that make a YouTube video count</summary>
+          <div className="mt-3"><EditableList items={settings.learning_words} placeholder="tutorial" label="Word" onChange={(learning_words) => save({ learning_words })} /></div>
+        </details>
+      </Section>
       <Section title="Real breaks">
         <p className="mb-4 max-w-prose text-muted-foreground">Orbit offers one of these when nothing appeals, or after a long stretch of focus. Keep the ones that work for you.</p>
         <EditableList items={settings.breaks} placeholder="Play one song on the guitar" label="Break" onChange={(breaks) => save({ breaks })} />

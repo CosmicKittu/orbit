@@ -51,6 +51,8 @@ type API struct {
 	Calendar      *calendar.Client
 	AI            *ai.Service
 	RemoveBackups func() error
+	Pairing       Pairing
+	Phone         *PhoneServer
 }
 
 type handler func(w http.ResponseWriter, r *http.Request) (any, error)
@@ -102,6 +104,7 @@ func (a *API) Handler(site http.Handler) http.Handler {
 	a.focusRoutes(route)
 	a.trackRoutes(route)
 	a.reflectRoutes(route)
+	a.deviceRoutes(route)
 
 	route("GET /api/v1/settings", func(_ http.ResponseWriter, r *http.Request) (any, error) { return a.Store.Settings(r.Context()) })
 	route("PATCH /api/v1/settings", a.patchSettings)
@@ -120,6 +123,7 @@ func (a *API) protect(next http.Handler) http.Handler {
 		writeError(w, http.StatusForbidden, "forbidden", "Orbit only accepts changes from its own website.")
 	}))
 	guarded := csrf.Handler(next)
+	devices := a.DeviceHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if p := recover(); p != nil {
@@ -133,6 +137,11 @@ func (a *API) protect(next http.Handler) http.Handler {
 		// A foreign Host header means a website pointed its own name at us.
 		if !localHost(r.Host) {
 			writeError(w, http.StatusForbidden, "forbidden", "Open Orbit through localhost or 127.0.0.1.")
+			return
+		}
+		// Devices prove themselves with a token, so where they come from doesn't matter.
+		if strings.HasPrefix(r.URL.Path, "/api/device/") {
+			devices.ServeHTTP(w, r)
 			return
 		}
 		h := w.Header()
@@ -477,6 +486,38 @@ func (a *API) patchSettings(_ http.ResponseWriter, r *http.Request) (any, error)
 	}
 	if err := a.checkAISettings(in, &set); err != nil {
 		return nil, err
+	}
+	if in.PhoneSync != nil {
+		if a.Phone != nil {
+			if err := a.Phone.Set(*in.PhoneSync); err != nil {
+				return nil, err
+			}
+		}
+		set.PhoneSync = *in.PhoneSync
+	}
+	if in.LearningSites != nil {
+		set.LearningSites = []string{}
+		for _, x := range *in.LearningSites {
+			x = strings.ToLower(strings.TrimSpace(x))
+			x = strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(x, "https://"), "http://"), "www.")
+			if x = strings.TrimSuffix(x, "/"); x == "" {
+				continue
+			}
+			if !strings.Contains(x, ".") || strings.ContainsAny(x, " ?#") || len(x) > 200 {
+				return nil, core.InvalidError("Write a site like go.dev, or part of one like nextjs.org/docs.")
+			}
+			if !slices.Contains(set.LearningSites, x) {
+				set.LearningSites = append(set.LearningSites, x)
+			}
+		}
+	}
+	if in.LearningWords != nil {
+		set.LearningWords = []string{}
+		for _, x := range *in.LearningWords {
+			if x = strings.ToLower(strings.TrimSpace(x)); x != "" && len(x) <= 60 {
+				set.LearningWords = append(set.LearningWords, x)
+			}
+		}
 	}
 	if in.AppTracking != nil {
 		if *in.AppTracking && !set.AppTracking {

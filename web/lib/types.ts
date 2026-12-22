@@ -201,6 +201,7 @@ export type Day = {
   sessions: WorkSession[]
   moments: Moment[]
   apps: { app: string; category: string; minutes: number }[]
+  phone: PhoneDay | null
 }
 
 export type Hit = {
@@ -265,6 +266,9 @@ export type Settings = {
   github_username: string
   keep_days: number
   editor: string
+  phone_sync: boolean
+  learning_sites: string[]
+  learning_words: string[]
   paused_until: string | null
   ai: boolean
   ai_provider: string
@@ -276,6 +280,18 @@ export type Settings = {
 }
 
 export type Health = { enabled: boolean; ok: boolean; message: string; last_sync_at: string | null }
+
+export type Device = { id: string; name: string; kind: "browser" | "phone"; created_at: string; last_seen_at: string | null }
+
+export type PhoneDay = {
+  minutes: number
+  distracting_minutes: number
+  pickups: number
+  launches: number
+  went_back: number
+  opened: number
+  apps: { app: string; minutes: number }[]
+}
 
 export type Status = {
   version: string

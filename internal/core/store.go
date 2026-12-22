@@ -22,6 +22,7 @@ type Store interface {
 	StateStore
 	JournalStore
 	AIStore
+	DeviceStore
 	Backup(ctx context.Context, path string) error
 	// Wipe deletes everything.
 	Wipe(ctx context.Context) error
@@ -122,6 +123,13 @@ type JournalStore interface {
 	Decisions(ctx context.Context) ([]Decision, error)
 	SaveDecision(ctx context.Context, d Decision) (Decision, error)
 	DeleteDecision(ctx context.Context, id string) error
+}
+
+type DeviceStore interface {
+	Devices(ctx context.Context) ([]Device, error)
+	AddDevice(ctx context.Context, name, kind, tokenHash string) (Device, error)
+	DeviceByToken(ctx context.Context, tokenHash string) (Device, error)
+	DeleteDevice(ctx context.Context, id string) error
 }
 
 type AIStore interface {

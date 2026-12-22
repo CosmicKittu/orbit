@@ -8,3 +8,5 @@ web/.next/
 web/out/
 web/test-results/
 web/playwright-report/
+extension/node_modules/
+extension/dist/

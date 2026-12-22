@@ -115,6 +115,15 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		Store: store, Brief: briefing, Watcher: watcher, Scheduler: sched, Log: log,
 		Version: version, StartedAt: time.Now().UTC(), Database: cfg.Database()}
 	sched.Add(schedule.Job{Name: api.SortJob, Every: sortEvery, Run: a.SortWaiting})
+	a.Phone = &api.PhoneServer{Port: cfg.PhonePort, CertFile: filepath.Join(cfg.DataDir, "phone-sync.pem"), Handler: a.DeviceHandler()}
+	defer a.Phone.Set(false)
+	if set, err := store.Settings(ctx); err != nil {
+		return err
+	} else if set.PhoneSync {
+		if err := a.Phone.Set(true); err != nil {
+			log.Warn("phone sync is off", "error", err)
+		}
+	}
 	server := &http.Server{
 		Handler:           a.Handler(webui.Handler()),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -164,6 +173,7 @@ func lock(path string) (func(), error) {
 // removeBackups deletes every copy of the database that Orbit made, and
 // thoughts that are still waiting to be imported.
 func removeBackups(cfg config.Config) error {
+	os.Remove(filepath.Join(cfg.DataDir, "phone-sync.pem"))
 	old, err := filepath.Glob(cfg.Database() + ".before-v*")
 	if err != nil {
 		return err

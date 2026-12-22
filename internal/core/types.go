@@ -267,6 +267,10 @@ type Settings struct {
 	AIRequests int    `json:"ai_requests"`  // most requests in one day
 	AITokens   int    `json:"ai_tokens"`    // most tokens in one day
 
+	PhoneSync     bool     `json:"phone_sync"`     // listen on the local network for a paired phone
+	LearningSites []string `json:"learning_sites"` // pages here count as learning
+	LearningWords []string `json:"learning_words"` // so do videos with one of these in the title
+
 	PausedUntil *time.Time `json:"paused_until"` // tracking rests until then
 }
 
@@ -274,8 +278,16 @@ func (s Settings) Paused(now time.Time) bool {
 	return s.PausedUntil != nil && now.Before(*s.PausedUntil)
 }
 
+var (
+	defaultSites = []string{"go.dev", "pkg.go.dev", "developer.mozilla.org", "docs.python.org", "doc.rust-lang.org", "docs.rs", "react.dev", "nextjs.org/docs", "typescriptlang.org",
+		"kotlinlang.org/docs", "developer.android.com", "docs.ros.org", "en.cppreference.com", "sqlite.org", "postgresql.org/docs", "wiki.archlinux.org", "learn.microsoft.com",
+		"stackoverflow.com/questions", "geeksforgeeks.org", "neetcode.io", "freecodecamp.org", "coursera.org/learn", "udemy.com/course", "edx.org/learn", "khanacademy.org",
+		"nptel.ac.in", "ocw.mit.edu", "arxiv.org", "wikipedia.org/wiki", "cp-algorithms.com", "gobyexample.com"}
+	defaultWords = []string{"tutorial", "course", "lecture", "explained", "algorithm", "leetcode", "programming", "coding", "how to build", "system design", "crash course", "data structure"}
+)
+
 func DefaultSettings() Settings {
-	return Settings{ScanRoots: []string{}, GitTracking: true, GitEmails: []string{}, ActiveLimit: 3, QuietAfterDays: 14,
+	return Settings{LearningSites: defaultSites, LearningWords: defaultWords, ScanRoots: []string{}, GitTracking: true, GitEmails: []string{}, ActiveLimit: 3, QuietAfterDays: 14,
 		Practice: true, PracticePerWeek: 3, AppTracking: true, ExcludedApps: []string{},
 		AIProvider: "gemini", AIPreview: true, AIRequests: 40, AITokens: 100_000,
 		Breaks: []string{"Walk around for five minutes", "Make tea", "Stretch your neck and shoulders", "Listen to one song, eyes closed",
@@ -299,6 +311,10 @@ type SettingsPatch struct {
 	GitHubUsername *string   `json:"github_username"`
 	KeepDays       *int      `json:"keep_days"`
 	Editor         *string   `json:"editor"`
+
+	PhoneSync     *bool     `json:"phone_sync"`
+	LearningSites *[]string `json:"learning_sites"`
+	LearningWords *[]string `json:"learning_words"`
 
 	AI         *bool   `json:"ai"`
 	AIProvider *string `json:"ai_provider"`
@@ -408,4 +424,13 @@ type AIRequest struct {
 	Answer   string    `json:"answer"`
 	Error    string    `json:"error"`
 	Tokens   int       `json:"tokens"`
+}
+
+// Device is a paired browser or phone.
+type Device struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Kind       string     `json:"kind"` // browser | phone
+	CreatedAt  time.Time  `json:"created_at"`
+	LastSeenAt *time.Time `json:"last_seen_at"`
 }

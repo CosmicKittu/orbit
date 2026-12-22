@@ -17,6 +17,8 @@ type Usage struct {
 	Seconds  int    `json:"seconds"`
 	Category string `json:"category"` // coding | browsing | learning | other
 	URL      string `json:"url"`
+	Count    int    `json:"count"`  // launches or pickups
+	Choice   string `json:"choice"` // at a pause: back | open
 }
 
 // Usage reads the time spent from an event, if it has any.
@@ -56,6 +58,64 @@ type Day struct {
 	Sessions []Session `json:"sessions"` // newest first
 	Moments  []Moment  `json:"moments"`  // newest first
 	Apps     []AppTime `json:"apps"`     // most used first
+	Phone    *Phone    `json:"phone"`    // nil without a paired phone
+}
+
+// Phone is one day on the phone, stated neutrally.
+type Phone struct {
+	Minutes     int       `json:"minutes"`
+	Distracting int       `json:"distracting_minutes"`
+	Pickups     int       `json:"pickups"`
+	Launches    int       `json:"launches"`
+	WentBack    int       `json:"went_back"` // chose to go back at the pause
+	Opened      int       `json:"opened"`    // chose to open anyway
+	Apps        []AppTime `json:"apps"`
+}
+
+func phone(events []core.Event) *Phone {
+	var p *Phone
+	sums := map[string]*AppTime{}
+	total, distracting := 0, 0
+	for _, e := range events {
+		if e.Source != "phone" {
+			continue
+		}
+		if p == nil {
+			p = &Phone{Apps: []AppTime{}}
+		}
+		u := usageOf(e)
+		switch e.Kind {
+		case "phone_used":
+			total += u.Seconds
+			p.Launches += u.Count
+			if u.Category == "distracting" {
+				distracting += u.Seconds
+			}
+			if sums[e.Title] == nil {
+				sums[e.Title] = &AppTime{App: e.Title, Category: u.Category}
+			}
+			sums[e.Title].Minutes += u.Seconds // seconds until the end
+		case "phone_pickups":
+			p.Pickups += u.Count
+		case "phone_pause":
+			if u.Choice == "back" {
+				p.WentBack++
+			} else {
+				p.Opened++
+			}
+		}
+	}
+	if p == nil {
+		return nil
+	}
+	p.Minutes, p.Distracting = total/60, distracting/60
+	for _, a := range sums {
+		if a.Minutes /= 60; a.Minutes > 0 {
+			p.Apps = append(p.Apps, *a)
+		}
+	}
+	slices.SortFunc(p.Apps, func(a, b AppTime) int { return cmp.Or(b.Minutes-a.Minutes, cmp.Compare(a.App, b.App)) })
+	return p
 }
 
 // sessions groups events by project and time.
@@ -229,7 +289,7 @@ func (s *Service) Day(ctx context.Context, date string) (Day, error) {
 		return Day{}, err
 	}
 	return Day{Date: date, Counts: w.count(from, now), Sessions: sessions(w.events, w.sessions, projects, now),
-		Moments: timeline(w, projects, from, 300), Apps: appTimes(w.events)}, nil
+		Moments: timeline(w, projects, from, 300), Apps: appTimes(w.events), Phone: phone(w.events)}, nil
 }
 
 // Page is something read in the browser.

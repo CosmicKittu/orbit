@@ -23,6 +23,8 @@ type Config struct {
 	// Where ActivityWatch listens. Only needed when its port was changed.
 	ActivityWatch string `toml:"activitywatch"`
 
+	PhonePort int `toml:"phone_port"` // only used while phone sync is on
+
 	// TestAI replaces every AI service with a stand-in on this computer. Only
 	// the tests set it, through ORBIT_TEST_AI.
 	TestAI string `toml:"-"`
@@ -45,7 +47,7 @@ func Path() (string, error) {
 
 // Load merges defaults, the optional file, and ORBIT_LISTEN / ORBIT_DATA_DIR.
 func Load() (Config, error) {
-	c := Config{Listen: "127.0.0.1:4747", ActivityWatch: "http://127.0.0.1:5600"}
+	c := Config{Listen: "127.0.0.1:4747", ActivityWatch: "http://127.0.0.1:5600", PhonePort: 4748}
 	path, err := Path()
 	if err != nil {
 		return c, err

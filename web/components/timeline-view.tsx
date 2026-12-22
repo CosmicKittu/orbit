@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useApi } from "@/lib/api"
 import { ago, clock, dueLabel, duration, plural } from "@/lib/format"
-import type { Day, Hit, WorkSession } from "@/lib/types"
+import type { Day, Hit, PhoneDay, WorkSession } from "@/lib/types"
 
 const kinds = [
   { value: "", label: "Everything" },
@@ -93,7 +93,7 @@ function DayView() {
         {date !== today && <Button variant="ghost" size="sm" className="ml-2 text-muted-foreground" onClick={() => setDate(today)}>Back to today</Button>}
       </div>
       <LoadError error={error} />
-      {!data ? !error && <Skeleton className="h-40" /> : data.moments.length === 0 && data.apps.length === 0 ? (
+      {!data ? !error && <Skeleton className="h-40" /> : data.moments.length === 0 && data.apps.length === 0 && !data.phone ? (
         <Empty>Nothing is recorded for this day. Commits, focus sessions, solved problems and finished tasks show up here on their own.</Empty>
       ) : (
         <div className="space-y-12">
@@ -110,10 +110,30 @@ function DayView() {
               </dl>
             </Section>
           )}
+          {data.phone && <PhoneTime p={data.phone} />}
           {data.moments.length > 0 && <Section title="Moments"><ul className="space-y-3.5">{data.moments.map((m, i) => <MomentRow key={i} m={m} when={clock(m.at)} />)}</ul></Section>}
         </div>
       )}
     </>
+  )
+}
+
+function PhoneTime({ p }: { p: PhoneDay }) {
+  const facts = [
+    `${duration(p.minutes)} on the phone`,
+    p.distracting_minutes > 0 && `${duration(p.distracting_minutes)} of it in apps you chose to watch`,
+    `${plural(p.pickups, "pickup")}`,
+    p.went_back + p.opened > 0 && `${plural(p.went_back + p.opened, "pause")} shown, and you went back after ${p.went_back}`,
+  ].filter(Boolean)
+  return (
+    <Section title="Phone">
+      <p>{facts.join(", ")}.</p>
+      {p.apps.length > 0 && (
+        <dl className="mt-3 grid gap-x-10 gap-y-1.5 sm:grid-cols-2">
+          {p.apps.slice(0, 6).map((a) => <div key={a.app} className="flex justify-between gap-4"><dt className="truncate">{a.app}</dt><dd className="shrink-0 text-muted-foreground tabular-nums">{duration(a.minutes)}</dd></div>)}
+        </dl>
+      )}
+    </Section>
   )
 }
 

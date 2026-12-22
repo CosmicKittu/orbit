@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Orbit",
+  "version": "0.1.0",
+  "description": "Notices what you learn from, and catches a thought from any page. Talks only to Orbit on this computer.",
+  "icons": { "48": "icon-48.png", "128": "icon-128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Orbit" },
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "permissions": ["tabs", "storage", "alarms", "idle"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "incognito": "not_allowed",
+  "commands": { "_execute_action": { "suggested_key": { "default": "Alt+Shift+O" }, "description": "Save a thought" } },
+  "browser_specific_settings": { "gecko": { "id": "orbit@localhost", "strict_min_version": "121.0" } }
+}
