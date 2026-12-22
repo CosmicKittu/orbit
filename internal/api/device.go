@@ -151,7 +151,7 @@ func (a *API) newCode(_ http.ResponseWriter, r *http.Request) (any, error) {
 			return nil, core.InvalidError("This computer isn't on a network, so a phone can't reach it.")
 		}
 		code, until := a.Pairing.New(in.Kind)
-		link := "orbit://pair?" + url.Values{"u": {"https://" + net.JoinHostPort(ip, strconv.Itoa(a.Phone.Port))}, "c": {code}, "f": {a.Phone.Fingerprint()}}.Encode()
+		link := "orbit://pair?" + url.Values{"u": {"https://" + net.JoinHostPort(ip, strconv.Itoa(a.Phone.Port))}, "c": {code}, "f": {a.Phone.Fingerprint()}, "h": {hostURL(a.Phone.Port)}}.Encode()
 		png, err := qrcode.Encode(link, qrcode.Medium, 512)
 		if err != nil {
 			return nil, err
@@ -387,6 +387,17 @@ func certificate(path string) (tls.Certificate, error) {
 		return tls.Certificate{}, err
 	}
 	return tls.X509KeyPair(raw, raw)
+}
+
+// hostURL still works after the router gives this computer another address,
+// where the network can look up names like laptop.local.
+func hostURL(port int) string {
+	name, err := os.Hostname()
+	if err != nil || name == "" {
+		return ""
+	}
+	name, _, _ = strings.Cut(name, ".")
+	return "https://" + net.JoinHostPort(name+".local", strconv.Itoa(port))
 }
 
 // lanAddress is this computer's address on its local network. Nothing is

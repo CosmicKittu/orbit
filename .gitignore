@@ -10,3 +10,9 @@ web/test-results/
 web/playwright-report/
 extension/node_modules/
 extension/dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+.kotlin/
+*.apk
