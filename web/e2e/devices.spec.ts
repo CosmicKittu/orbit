@@ -131,3 +131,16 @@ test("a phone can reach Orbit only after I turn it on", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Connect a phone" })).toHaveCount(0)
   expect(() => curl(base + "/context")).toThrow()
 })
+
+test("learning and portfolio come from my records", async ({ page }) => {
+  await api(box, "POST", "/practice/attempts", { problem: "two-sum", result: "solved" })
+  await page.goto(box.url + "/learning/")
+  await expect(page.getByRole("heading", { name: "Languages" })).toBeVisible()
+  await expect(page.getByRole("listitem").filter({ hasText: /^Go/ }).getByRole("link", { name: "tasklane-api" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Two Sum" }).first()).toBeVisible()
+  await expect(page.getByText("The last 12 weeks", { exact: true })).toBeVisible()
+  await page.goto(box.url + "/portfolio/")
+  await page.getByLabel("tasklane-api").check()
+  await expect(page.getByLabel("Your portfolio")).toContainText("**Why I made it.** I want to understand how real backends")
+  await expect(page.getByLabel("Your portfolio")).toContainText("- Users can sign up")
+})

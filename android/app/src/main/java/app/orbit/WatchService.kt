@@ -28,7 +28,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
 
 private const val QUIET = "watch"
 private const val PAUSE = "pause"
@@ -118,7 +117,7 @@ class WatchService : Service() {
     private suspend fun check(app: String, now: Long) {
         val store = phone.store
         if (app !in store.watched) return pause.hide()
-        val used = withContext(Dispatchers.Default) { phone.watchedMinutes(phone.day(LocalDate.now(), now)) }
+        val used = withContext(Dispatchers.Default) { phone.watchedMinutes(phone.day(today(), now)) }
         val why = shouldPause(app, store.watched, store.focusing(now), used, store.limitMinutes, allowed[app] ?: 0, now) ?: return
         val name = phone.label(app)
         val task = store.focus?.takeIf { it.active(now, store.contextAt) }?.title ?: store.nextTitle

@@ -10,7 +10,7 @@ test.afterAll(async () => {
   box.remove()
 })
 
-for (const path of ["/", "/projects/", "/tasks/", "/ideas/", "/practice/", "/timeline/", "/journal/", "/ask/", "/integrations/", "/settings/"]) {
+for (const path of ["/", "/projects/", "/tasks/", "/ideas/", "/practice/", "/timeline/", "/learning/", "/portfolio/", "/journal/", "/ask/", "/integrations/", "/settings/"]) {
   test(`${path} is accessible and fits a phone`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
     await page.goto(box.url + path)

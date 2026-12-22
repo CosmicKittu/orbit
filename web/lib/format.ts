@@ -46,3 +46,9 @@ export function dueLabel(due: string, now = new Date()): string {
     year: date.getFullYear() === now.getFullYear() ? undefined : "numeric",
   })
 }
+
+/** The day it is now, as YYYY-MM-DD. A day begins at four, so late work still counts as today. */
+export const today = () => new Date(Date.now() - 4 * 3_600_000).toLocaleDateString("en-CA")
+
+/** A recorded day, named from the day it is now. */
+export const dayLabel = (date: string) => dueLabel(date, new Date(today() + "T12:00"))

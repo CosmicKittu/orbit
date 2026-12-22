@@ -89,12 +89,12 @@ class Store(context: Context) {
     fun addPause(app: String, wentBack: Boolean) {
         push("events", JSONObject().put("kind", "phone_pause").put("id", "pause|${UUID.randomUUID()}").put("at", Instant.now().toString())
             .put("title", app).put("choice", if (wentBack) "back" else "open").put("marked", true))
-        val today = java.time.LocalDate.now().toString()
+        val today = today().toString()
         val before = if (prefs.getString("pause_day", "") == today) backToday else 0
         prefs.edit { putString("pause_day", today).putInt("back_today", before + if (wentBack) 1 else 0) }
     }
 
-    val backToday: Int get() = if (prefs.getString("pause_day", "") == java.time.LocalDate.now().toString()) prefs.getInt("back_today", 0) else 0
+    val backToday: Int get() = if (prefs.getString("pause_day", "") == today().toString()) prefs.getInt("back_today", 0) else 0
 
     fun forgetLaptop() = prefs.edit { remove("token").remove("addresses").remove("fingerprint").remove("context").remove("context_at") }
 }

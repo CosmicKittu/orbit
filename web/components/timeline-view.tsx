@@ -9,7 +9,7 @@ import { Empty, LoadError, Page, Section, Skeleton } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useApi } from "@/lib/api"
-import { ago, clock, dueLabel, duration, plural } from "@/lib/format"
+import { ago, clock, dayLabel, duration, plural, today } from "@/lib/format"
 import type { Day, Hit, PhoneDay, WorkSession } from "@/lib/types"
 
 const kinds = [
@@ -79,18 +79,18 @@ function shift(date: string, days: number) {
 }
 
 function DayView() {
-  const today = new Date().toLocaleDateString("en-CA")
-  const [date, setDate] = useState(today)
+  const now = today()
+  const [date, setDate] = useState(now)
   const { data, error } = useApi<Day>(`/timeline?date=${date}`)
-  const label = dueLabel(date)
+  const label = dayLabel(date)
   const done = data ? summary(data.counts) : ""
   return (
     <>
       <div className="mb-8 flex items-center gap-1">
         <Button variant="ghost" size="icon-sm" aria-label="The day before" onClick={() => setDate(shift(date, -1))}><ChevronLeftIcon /></Button>
         <h2 className="min-w-28 text-center text-lg font-medium" aria-live="polite">{label[0].toUpperCase() + label.slice(1)}</h2>
-        <Button variant="ghost" size="icon-sm" aria-label="The day after" disabled={date >= today} onClick={() => setDate(shift(date, 1))}><ChevronRightIcon /></Button>
-        {date !== today && <Button variant="ghost" size="sm" className="ml-2 text-muted-foreground" onClick={() => setDate(today)}>Back to today</Button>}
+        <Button variant="ghost" size="icon-sm" aria-label="The day after" disabled={date >= now} onClick={() => setDate(shift(date, 1))}><ChevronRightIcon /></Button>
+        {date !== now && <Button variant="ghost" size="sm" className="ml-2 text-muted-foreground" onClick={() => setDate(now)}>Back to today</Button>}
       </div>
       <LoadError error={error} />
       {!data ? !error && <Skeleton className="h-40" /> : data.moments.length === 0 && data.apps.length === 0 && !data.phone ? (

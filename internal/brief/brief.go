@@ -263,7 +263,7 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 			h.Projects = append(h.Projects, p)
 		}
 	}
-	midnight := time.Date(d.now.Year(), d.now.Month(), d.now.Day(), 0, 0, 0, 0, s.Loc)
+	morning := core.StartOfDay(d.now, s.Loc)
 	if h.LeftOff = leftOff(d); h.LeftOff != nil {
 		h.LeftOff.Pages = pagesBefore(events, *h.LeftOff.Project.LastActivityAt)
 	}
@@ -279,10 +279,10 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	if n := len(d.settings.Breaks); n > 0 {
 		h.Break = d.settings.Breaks[(d.now.YearDay()*24+d.now.Hour())%n]
 	}
-	h.Today = work.count(midnight, d.now)
-	h.Week = work.count(midnight.AddDate(0, 0, -6), d.now)
+	h.Today = work.count(morning, d.now)
+	h.Week = work.count(morning.AddDate(0, 0, -6), d.now)
 	h.Wins = wins(work, names, d.now, d.settings.QuietAfterDays)
-	h.Timeline = timeline(work, names, midnight, maxToday)
+	h.Timeline = timeline(work, names, morning, maxToday)
 	h.Remember = remember(d, ideas, s.open(), decisions)
 	return h, nil
 }
@@ -519,7 +519,7 @@ func wins(w work, projects map[string]core.Project, now time.Time, quietDays int
 	return append([]Moment{}, out...)
 }
 
-func timeline(w work, projects map[string]core.Project, midnight time.Time, limit int) []Moment {
+func timeline(w work, projects map[string]core.Project, morning time.Time, limit int) []Moment {
 	out := []Moment{}
 	type group struct {
 		index int
@@ -528,7 +528,7 @@ func timeline(w work, projects map[string]core.Project, midnight time.Time, limi
 	}
 	groups := map[string]*group{} // edits in one project and hour become one line
 	for _, e := range w.events {
-		if e.OccurredAt.Before(midnight) || e.Kind == "app_used" || e.Kind == "calendar" || e.Source == "phone" {
+		if e.OccurredAt.Before(morning) || e.Kind == "app_used" || e.Kind == "calendar" || e.Source == "phone" {
 			continue
 		}
 		if e.Kind != "file_changed" {
@@ -554,12 +554,12 @@ func timeline(w work, projects map[string]core.Project, midnight time.Time, limi
 		out[g.index].Text = text
 	}
 	for _, t := range w.done {
-		if t.CompletedAt != nil && !t.CompletedAt.Before(midnight) {
+		if t.CompletedAt != nil && !t.CompletedAt.Before(morning) {
 			out = append(out, Moment{*t.CompletedAt, "task", "Finished: " + t.Title, t.ProjectName, t.ProjectID})
 		}
 	}
 	for _, m := range w.milestones {
-		if m.CompletedAt != nil && !m.CompletedAt.Before(midnight) {
+		if m.CompletedAt != nil && !m.CompletedAt.Before(morning) {
 			out = append(out, Moment{*m.CompletedAt, "milestone", "Milestone reached: " + m.Title, projects[m.ProjectID].Name, &m.ProjectID})
 		}
 	}
@@ -568,7 +568,7 @@ func timeline(w work, projects map[string]core.Project, midnight time.Time, limi
 		titles[p.ID] = p.Title
 	}
 	for _, a := range w.attempts {
-		if !a.At.Before(midnight) {
+		if !a.At.Before(morning) {
 			text := "Worked on " + titles[a.ProblemID]
 			if a.Result == "solved" {
 				text = "Solved " + titles[a.ProblemID]
@@ -577,7 +577,7 @@ func timeline(w work, projects map[string]core.Project, midnight time.Time, limi
 		}
 	}
 	for _, f := range w.sessions {
-		if f.EndedAt != nil && !f.StartedAt.Before(midnight) {
+		if f.EndedAt != nil && !f.StartedAt.Before(morning) {
 			if n := Minutes(f, *f.EndedAt); n >= 1 {
 				out = append(out, Moment{*f.EndedAt, "focus", fmt.Sprintf("Focused for %d min: %s", n, f.Title), f.ProjectName, f.ProjectID})
 			}

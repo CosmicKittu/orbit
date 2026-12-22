@@ -44,8 +44,8 @@ test("a day shows sessions, app time and moments, and can be searched", async ({
   await expect(page.getByRole("heading", { name: "Moments" })).toBeVisible()
   await page.getByRole("button", { name: "The day before" }).click()
   await expect(page.getByRole("heading", { name: "Yesterday" })).toBeVisible()
-  const day: { counts: { coding_minutes: number }; apps: unknown[] }[] = [await api(box, "GET", "/timeline"), await api(box, "GET", `/timeline?date=${new Date(Date.now() - 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })}`)]
-  expect(day[0].counts.coding_minutes + day[1].counts.coding_minutes).toBeGreaterThanOrEqual(39) // around midnight it is split over two days
+  const day: { counts: { coding_minutes: number }; apps: unknown[] }[] = [await api(box, "GET", "/timeline"), await api(box, "GET", `/timeline?date=${new Date(Date.now() - 28 * 3_600_000).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })}`)]
+  expect(day[0].counts.coding_minutes + day[1].counts.coding_minutes).toBeGreaterThanOrEqual(39) // around four it is split over two days
 })
 
 test("resume opens the project folder in the editor", async ({ page }) => {

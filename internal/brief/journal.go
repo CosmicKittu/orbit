@@ -144,16 +144,13 @@ func projectIDs(events []core.Event) map[string]bool {
 	return out
 }
 
-func (s *Service) midnight() time.Time {
-	now := s.Clock().In(s.Loc)
-	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, s.Loc)
-}
+func (s *Service) today() time.Time { return core.StartOfDay(s.Clock(), s.Loc) }
 
 // WriteJournal writes an entry for each of the last days that has none, when
 // something happened on it. A day is written once it is over, except today
 // after nine in the evening, which is completed on the next run.
 func (s *Service) WriteJournal(ctx context.Context) error {
-	today := s.midnight()
+	today := s.today()
 	for back := 7; back >= 0; back-- {
 		day := today.AddDate(0, 0, -back)
 		if back == 0 && s.Clock().In(s.Loc).Hour() < 21 {
@@ -186,7 +183,7 @@ func (s *Service) writeDay(ctx context.Context, day time.Time) error {
 }
 
 // Today returns today's entry, writing it first.
-func (s *Service) JournalToday(ctx context.Context) error { return s.writeDay(ctx, s.midnight()) }
+func (s *Service) JournalToday(ctx context.Context) error { return s.writeDay(ctx, s.today()) }
 
 // Changelog is one week, in the words of release notes.
 type Changelog struct {
@@ -204,11 +201,11 @@ type Changelog struct {
 
 // Changelog covers the week that contains the given day, Monday to Sunday.
 func (s *Service) Changelog(ctx context.Context, date string) (Changelog, error) {
-	day := s.midnight()
+	day := s.today()
 	if date != "" {
-		d, err := time.ParseInLocation(time.DateOnly, date, s.Loc)
+		d, err := core.ParseDay(date, s.Loc)
 		if err != nil {
-			return Changelog{}, core.InvalidError("Write the date like 2026-01-31.")
+			return Changelog{}, err
 		}
 		day = d
 	}

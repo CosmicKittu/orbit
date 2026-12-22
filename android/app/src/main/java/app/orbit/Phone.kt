@@ -24,8 +24,12 @@ import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
+
+/** A day begins at four, as it does on the laptop. */
+fun today(): LocalDate = LocalDateTime.now().minusHours(4).toLocalDate()
 
 /** Reads the phone's own usage log, and brings it to the laptop. */
 class Phone(private val context: Context) {
@@ -53,9 +57,9 @@ class Phone(private val context: Context) {
     }
 
     fun day(date: LocalDate, now: Long = System.currentTimeMillis()): DayUse {
-        val from = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val to = minOf(now, date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
-        // Look back a little, for an app that was already open at midnight.
+        val from = date.atTime(4, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val to = minOf(now, date.plusDays(1).atTime(4, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        // Look back a little, for an app that was already open when the day began.
         return addUp(events(from - 3 * 60 * MINUTE, to), from, to, homes + context.packageName + "com.android.systemui" + store.hidden)
     }
 
@@ -98,7 +102,7 @@ class Phone(private val context: Context) {
             val events = JSONArray()
             for (i in 0 until pauses.length()) events.put(pauses.get(i))
             // Android keeps a few days, so a day without the laptop loses nothing.
-            if (mayReadUsage) for (back in 0L..4L) usageEvents(LocalDate.now().minusDays(back)).forEach { events.put(it) }
+            if (mayReadUsage) for (back in 0L..4L) usageEvents(today().minusDays(back)).forEach { events.put(it) }
             try {
                 store.keepContext(Laptop(store.addresses, store.fingerprint, token).sync(events, thoughts))
                 store.delivered("events", pauses.length())

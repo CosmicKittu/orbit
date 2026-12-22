@@ -17,7 +17,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { send, useApi } from "@/lib/api"
-import { ago, dueLabel } from "@/lib/format"
+import { ago, dayLabel, dueLabel, today } from "@/lib/format"
 import type { Changelog, Decision, JournalEntry } from "@/lib/types"
 
 const tabs = ["Days", "Week", "Decisions"] as const
@@ -56,7 +56,7 @@ function Days() {
 
 function DayEntry({ entry }: { entry: JournalEntry }) {
   const f = entry.facts
-  const label = dueLabel(entry.day)
+  const label = dayLabel(entry.day)
   const date = new Date(entry.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })
   const total = summary(f.counts)
   const patch = (body: object) => send("PATCH", `/journal/${entry.day}`, body).catch(fail)
@@ -98,13 +98,13 @@ function day(date: string, days = 0) {
 }
 
 function Week() {
-  const today = new Date().toLocaleDateString("en-CA")
-  const [date, setDate] = useState(today)
+  const now = today()
+  const [date, setDate] = useState(now)
   const { data, error } = useApi<Changelog>(`/changelog?date=${date}`)
   if (!data) return error ? <LoadError error={error} /> : <Skeleton className="h-60" />
   const short = (d: Date) => d.toLocaleDateString(undefined, { day: "numeric", month: "short" })
   const title = `${short(day(data.from))} to ${short(day(data.to))}`
-  const current = data.to >= today
+  const current = data.to >= now
   const filled = parts.filter((p) => (data[p.key] as string[]).length > 0 && (current || p.key !== "next"))
   const move = (n: number) => setDate(day(data.from, n).toLocaleDateString("en-CA"))
   const markdown = [`# ${title}`, ...filled.map((p) => `## ${p.title}\n\n${(data[p.key] as string[]).map((x) => `- ${x}`).join("\n")}`)].join("\n\n")

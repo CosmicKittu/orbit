@@ -32,7 +32,7 @@ func has(q string, words ...string) bool {
 
 // span reads a period such as "last month" from a question.
 func (s *Service) span(q string) (from, to time.Time, name string) {
-	today := s.midnight()
+	today := s.today()
 	week := today.AddDate(0, 0, -(int(today.Weekday())+6)%7)
 	month := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, s.Loc)
 	switch {
@@ -114,7 +114,7 @@ func (s *Service) Look(ctx context.Context, question string) (Found, error) {
 		}
 	case has(q, "skill", "topics", "practic") && !has(q, "last"):
 		if period == "" {
-			from, to, period = s.midnight().AddDate(0, 0, -30), s.midnight().AddDate(0, 0, 1), "in the last 30 days"
+			from, to, period = s.today().AddDate(0, 0, -30), s.today().AddDate(0, 0, 1), "in the last 30 days"
 		}
 		out.Text, err = s.topics(ctx, from, to, period)
 	case period != "" && has(q, "learn", "study", "studied", "solve"):

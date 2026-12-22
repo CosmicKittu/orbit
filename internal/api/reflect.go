@@ -33,6 +33,12 @@ func (a *API) reflectRoutes(route func(string, handler)) {
 	route("PUT /api/v1/decisions/{id}", a.saveDecision)
 	route("DELETE /api/v1/decisions/{id}", remove(a.Store.DeleteDecision))
 
+	route("GET /api/v1/learning", func(_ http.ResponseWriter, r *http.Request) (any, error) { return a.Brief.Learning(r.Context()) })
+	route("GET /api/v1/portfolio", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		text, err := a.Brief.Portfolio(r.Context(), r.URL.Query()["id"])
+		return map[string]string{"markdown": text}, err
+	})
+
 	route("POST /api/v1/ask", a.ask)
 	route("GET /api/v1/ai", a.aiStatus)
 	route("GET /api/v1/ai/models", func(_ http.ResponseWriter, r *http.Request) (any, error) {

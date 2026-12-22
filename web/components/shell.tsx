@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { CircleDotIcon, CodeXmlIcon, HistoryIcon, FolderGit2Icon, HouseIcon, LightbulbIcon, ListChecksIcon, NotebookPenIcon, PauseIcon, TelescopeIcon, MoreHorizontalIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
+import { CircleDotIcon, GraduationCapIcon, CodeXmlIcon, HistoryIcon, FolderGit2Icon, HouseIcon, LightbulbIcon, ListChecksIcon, NotebookPenIcon, PauseIcon, TelescopeIcon, MoreHorizontalIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { AIProvider } from "@/components/ai"
@@ -26,6 +26,7 @@ const main = [
   { href: "/tasks/", label: "Tasks", icon: ListChecksIcon, hotkey: "t" },
   { href: "/ideas/", label: "Ideas", icon: LightbulbIcon, hotkey: "i" },
   { href: "/practice/", label: "LeetCode", icon: CodeXmlIcon, hotkey: "l" },
+  { href: "/learning/", label: "Learning", icon: GraduationCapIcon, hotkey: "e" },
   { href: "/timeline/", label: "Timeline", icon: HistoryIcon, hotkey: "y" },
   { href: "/journal/", label: "Journal", icon: NotebookPenIcon, hotkey: "j" },
   { href: "/ask/", label: "Ask Orbit", icon: TelescopeIcon, hotkey: "a" },

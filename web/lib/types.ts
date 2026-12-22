@@ -359,3 +359,7 @@ export type Decision = {
   outcome: string
   created_at: string
 }
+
+export type Skill = { name: string; count: number; due: number; last_at: string | null; projects: { id: string; name: string }[]; examples: { title: string; url: string }[] }
+
+export type Learning = { languages: Skill[]; topics: Skill[]; sources: Skill[]; want: Idea[]; weeks: { from: string; counts: Counts }[] }

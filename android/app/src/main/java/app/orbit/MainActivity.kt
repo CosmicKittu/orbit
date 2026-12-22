@@ -54,7 +54,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -105,7 +104,7 @@ private fun Today(phone: Phone, choose: () -> Unit) {
         if (store.paired) scope.launch { problem = phone.sync(); version++ }
         onPauseOrDispose {}
     }
-    val use by produceState<DayUse?>(null, version) { value = if (phone.mayReadUsage) withContext(Dispatchers.Default) { phone.day(LocalDate.now()) } else null }
+    val use by produceState<DayUse?>(null, version) { value = if (phone.mayReadUsage) withContext(Dispatchers.Default) { phone.day(today()) } else null }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { version++ }
     val scan = rememberLauncherForActivityResult(ScanContract()) { result ->
         val raw = result.contents ?: return@rememberLauncherForActivityResult

@@ -134,7 +134,7 @@ func read(ctx context.Context, prev core.Repository, extraEmails []string, now t
 	}
 	head, trackedChange := parseStatus(status, &r.snapshot)
 	stampFiles(prev.Path, &r.snapshot)
-	r.snapshot.LastCommit, r.snapshot.MyCommits = prev.Snapshot.LastCommit, prev.Snapshot.MyCommits
+	r.snapshot.LastCommit, r.snapshot.MyCommits, r.snapshot.Languages = prev.Snapshot.LastCommit, prev.Snapshot.MyCommits, prev.Snapshot.Languages
 
 	if raw, err := git(ctx, prev.Path, "config", "--get", "remote.origin.url"); err == nil {
 		r.remoteURL = stripCredentials(strings.TrimSpace(raw))
@@ -158,7 +158,7 @@ func read(ctx context.Context, prev core.Repository, extraEmails []string, now t
 		}
 		sum := sha256.Sum256([]byte(head + "\n" + refs + "\n" + strings.Join(emails, "\n")))
 		r.fingerprint = hex.EncodeToString(sum[:])
-		if r.fingerprint != prev.RefsFingerprint {
+		if r.fingerprint != prev.RefsFingerprint || r.snapshot.Languages == nil {
 			if err := readHistory(ctx, prev.Path, emails, &r); err != nil {
 				return r, err
 			}
@@ -196,6 +196,11 @@ func readHistory(ctx context.Context, dir string, emails []string, r *reading) e
 	if list := parseLog(raw); len(list) > 0 {
 		r.snapshot.LastCommit = &list[0].CommitInfo
 	}
+	names, err := git(ctx, dir, "ls-tree", "-r", "-z", "--name-only", "HEAD")
+	if err != nil {
+		return err
+	}
+	r.snapshot.Languages = languages(names)
 	if len(emails) == 0 {
 		return nil
 	}

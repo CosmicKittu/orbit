@@ -167,15 +167,15 @@ func (s *Service) Summary(ctx context.Context) (Summary, error) {
 			out.Next = &path[i]
 		}
 	}
-	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, s.Loc)
-	attempts, err := s.Store.AttemptsSince(ctx, midnight.AddDate(0, 0, -6))
+	morning := core.StartOfDay(now, s.Loc)
+	attempts, err := s.Store.AttemptsSince(ctx, morning.AddDate(0, 0, -6))
 	if err != nil {
 		return out, err
 	}
 	week := map[string]bool{}
 	for _, a := range attempts {
 		week[a.ProblemID] = true
-		out.Today = out.Today || !a.At.Before(midnight)
+		out.Today = out.Today || !a.At.Before(morning)
 	}
 	out.ThisWeek = len(week)
 	return out, nil

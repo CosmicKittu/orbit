@@ -26,7 +26,7 @@ export function ProjectsView() {
   const by = (s: Project["state"]) => data?.filter((p) => p.state === s) ?? []
 
   return (
-    <Page title="Projects" intro="Folders with your own Git commits show up here by themselves." actions={<Button onClick={() => setAdding(true)}><PlusIcon /> New project</Button>}>
+    <Page title="Projects" intro="Folders with your own Git commits show up here by themselves." actions={<div className="flex gap-2"><Button variant="ghost" asChild><Link href="/portfolio/">Portfolio</Link></Button><Button onClick={() => setAdding(true)}><PlusIcon /> New project</Button></div>}>
       <LoadError error={error} />
       {!data && !error && <Skeleton className="h-40" />}
       {data?.length === 0 && (

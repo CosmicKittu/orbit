@@ -199,6 +199,7 @@ type Snapshot struct {
 	Changed      []ChangedFile `json:"changed"` // most recently modified first, capped
 	LastCommit   *CommitInfo   `json:"last_commit"`
 	MyCommits    []CommitInfo  `json:"my_commits"` // newest first, capped
+	Languages    []string      `json:"languages"`  // most files first
 }
 
 type Repository struct {
@@ -433,4 +434,23 @@ type Device struct {
 	Kind       string     `json:"kind"` // browser | phone
 	CreatedAt  time.Time  `json:"created_at"`
 	LastSeenAt *time.Time `json:"last_seen_at"`
+}
+
+// dayBegins is the hour a new day starts. Work at one in the morning belongs
+// to the evening before, so it doesn't vanish from "today" at midnight.
+const dayBegins = 4 * time.Hour
+
+// StartOfDay is when the day that contains now began.
+func StartOfDay(now time.Time, loc *time.Location) time.Time {
+	d := now.In(loc).Add(-dayBegins)
+	return time.Date(d.Year(), d.Month(), d.Day(), 4, 0, 0, 0, loc)
+}
+
+// ParseDay is when the day written as 2026-01-31 began.
+func ParseDay(date string, loc *time.Location) (time.Time, error) {
+	d, err := time.ParseInLocation(time.DateOnly, date, loc)
+	if err != nil {
+		return d, InvalidError("Write the date like 2026-01-31.")
+	}
+	return StartOfDay(d.Add(12*time.Hour), loc), nil
 }

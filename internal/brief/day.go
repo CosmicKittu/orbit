@@ -278,11 +278,11 @@ func (s *Service) period(ctx context.Context, from, to time.Time) (w work, proje
 func (s *Service) Day(ctx context.Context, date string) (Day, error) {
 	now := s.Clock().In(s.Loc)
 	if date == "" {
-		date = now.Format(time.DateOnly)
+		date = s.today().Format(time.DateOnly)
 	}
-	from, err := time.ParseInLocation(time.DateOnly, date, s.Loc)
+	from, err := core.ParseDay(date, s.Loc)
 	if err != nil {
-		return Day{}, core.InvalidError("Write the date like 2026-01-31.")
+		return Day{}, err
 	}
 	w, projects, err := s.period(ctx, from, from.AddDate(0, 0, 1))
 	if err != nil {
