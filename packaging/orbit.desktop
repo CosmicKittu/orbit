@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Orbit
+Comment=Where you left off, and one thing to do next
+Exec=xdg-open http://127.0.0.1:4747
+Icon=orbit
+Terminal=false
+Categories=Utility;

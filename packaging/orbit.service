@@ -1,0 +1,20 @@
+[Unit]
+Description=Orbit, remembers what you were working on
+Documentation=https://github.com/CosmicKittu/orbit
+
+[Service]
+ExecStart=%h/.local/bin/orbit daemon
+Restart=on-failure
+RestartSec=5
+
+# Stay out of the way of what you are doing.
+Nice=10
+CPUWeight=20
+IOSchedulingClass=idle
+MemoryHigh=200M
+
+NoNewPrivileges=yes
+UMask=0077
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Orbit: save a thought
+Comment=Write down what's on your mind before it's gone
+Exec=@BIN@ capture
+Icon=orbit
+Terminal=false
+Categories=Utility;
+StartupNotify=false
+X-KDE-Shortcuts=Meta+Shift+Space

@@ -110,7 +110,7 @@ func candidates(in Input) []Action {
 		if t.Status != "open" {
 			continue
 		}
-		why := reasons{total: 20}
+		why := reasons{total: 24}
 		if t.ProjectID != nil {
 			p := projects[*t.ProjectID]
 			// Work in a parked project waits, unless it has a deadline.

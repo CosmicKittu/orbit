@@ -122,3 +122,16 @@ func TestPassedDateIsNotBlaming(t *testing.T) {
 		t.Errorf("got %+v", a)
 	}
 }
+
+func TestAWrittenTaskBeatsLooseChanges(t *testing.T) {
+	p := "a"
+	in := Input{Projects: []core.Project{project("a", core.Active, time.Hour)}, Tasks: []core.Task{task("t", "a", "")},
+		Repositories: []core.Repository{{ID: "r", ProjectID: &p, Snapshot: core.Snapshot{ChangedCount: 2, Changed: []core.ChangedFile{{Path: "x/y.go"}}}}}}
+	if k := pickKey(t, in); k != "task:t" {
+		t.Errorf("got %s", k)
+	}
+	in.Tasks = nil
+	if a := Pick(Input{Now: now, Projects: in.Projects, Repositories: in.Repositories}); a.Key != "repo:r" || a.SmallStep != "Open a and look at y.go." {
+		t.Errorf("got %+v", a)
+	}
+}

@@ -1,0 +1,16 @@
+{
+  "name": "Orbit",
+  "short_name": "Orbit",
+  "description": "Remembers what you were doing and suggests one thing to do next.",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#111719",
+  "theme_color": "#111719",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [{ "name": "Save a thought", "url": "/capture/" }]
+}
