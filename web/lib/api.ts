@@ -29,6 +29,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   if (res.status === 204) return undefined as T
   const data = await res.json().catch(() => null)
+  if (res.status === 401 && data?.error?.code === "signed_out") location.reload() // only on the copy, which then shows its sign-in page
   if (!res.ok) {
     throw new ApiError(data?.error?.code ?? "unreachable", data?.error?.message ?? "Orbit isn't answering.")
   }

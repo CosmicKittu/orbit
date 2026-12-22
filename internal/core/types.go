@@ -268,6 +268,7 @@ type Settings struct {
 	AIRequests int    `json:"ai_requests"`  // most requests in one day
 	AITokens   int    `json:"ai_tokens"`    // most tokens in one day
 
+	CopyURL       string   `json:"copy_url"`       // the user's own server, or empty
 	PhoneSync     bool     `json:"phone_sync"`     // listen on the local network for a paired phone
 	LearningSites []string `json:"learning_sites"` // pages here count as learning
 	LearningWords []string `json:"learning_words"` // so do videos with one of these in the title
@@ -313,6 +314,7 @@ type SettingsPatch struct {
 	KeepDays       *int      `json:"keep_days"`
 	Editor         *string   `json:"editor"`
 
+	CopyURL       *string   `json:"copy_url"`
 	PhoneSync     *bool     `json:"phone_sync"`
 	LearningSites *[]string `json:"learning_sites"`
 	LearningWords *[]string `json:"learning_words"`

@@ -24,6 +24,7 @@ import (
 	"orbit/internal/config"
 	"orbit/internal/github"
 	"orbit/internal/gitwatch"
+	"orbit/internal/mirror"
 	"orbit/internal/schedule"
 	"orbit/internal/secret"
 	"orbit/internal/store/sqlite"
@@ -42,6 +43,7 @@ const (
 	pruneEvery    = 12 * time.Hour
 	calendarEvery = 30 * time.Minute
 	journalEvery  = time.Hour
+	copyEvery     = 15 * time.Minute
 	sortEvery     = 15 * time.Minute
 )
 
@@ -111,7 +113,9 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 			assistant.Providers[i].URL = cfg.TestAI
 		}
 	}
-	a := &api.API{Calendar: cal, AI: assistant, Apps: apps, GitHub: gh, Keys: keys, RemoveBackups: func() error { return removeBackups(cfg) },
+	mine := mirror.NewClient(store, func() string { return keys.Get("copy") }, time.Local, cfg.DataDir)
+	sched.Add(schedule.Job{Name: "send the copy", Every: copyEvery, Run: mine.Sync})
+	a := &api.API{Copy: mine, Calendar: cal, AI: assistant, Apps: apps, GitHub: gh, Keys: keys, RemoveBackups: func() error { return removeBackups(cfg) },
 		Store: store, Brief: briefing, Watcher: watcher, Scheduler: sched, Log: log,
 		Version: version, StartedAt: time.Now().UTC(), Database: cfg.Database()}
 	sched.Add(schedule.Job{Name: api.SortJob, Every: sortEvery, Run: a.SortWaiting})

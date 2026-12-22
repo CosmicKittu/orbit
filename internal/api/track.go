@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	"orbit/internal/calendar"
 	"orbit/internal/core"
+	"orbit/internal/mirror"
 	"orbit/internal/opener"
 )
 
@@ -30,6 +32,25 @@ func (a *API) trackRoutes(route func(string, handler)) {
 	route("GET /api/v1/github", func(http.ResponseWriter, *http.Request) (any, error) { return a.GitHub.Open(), nil })
 	route("PUT /api/v1/keys/{name}", a.setKey)
 	route("POST /api/v1/sync/{name}", a.syncNow)
+	// Makes the key for the copy. This is the only time it is shown.
+	route("POST /api/v1/copy/key", func(http.ResponseWriter, *http.Request) (any, error) {
+		key := mirror.NewKey()
+		return map[string]string{"key": key}, a.Keys.Set("copy", key)
+	})
+	route("DELETE /api/v1/copy", func(_ http.ResponseWriter, r *http.Request) (any, error) {
+		if err := a.Copy.Erase(r.Context()); err != nil {
+			return nil, err
+		}
+		set, err := a.Store.Settings(r.Context())
+		if err != nil {
+			return nil, err
+		}
+		set.CopyURL = ""
+		if err := errors.Join(a.Store.SaveSettings(r.Context(), set), a.Keys.Set("copy", "")); err != nil {
+			return nil, err
+		}
+		return nil, a.Copy.Sync(r.Context())
+	})
 	route("GET /api/v1/export.csv", a.exportCSV)
 	route("DELETE /api/v1/activity/{source}", func(_ http.ResponseWriter, r *http.Request) (any, error) {
 		n, err := a.Store.DeleteActivity(r.Context(), r.PathValue("source"))
@@ -129,7 +150,7 @@ func (a *API) unpause(_ http.ResponseWriter, r *http.Request) (any, error) {
 }
 
 // Keys that can be stored. They can be replaced or removed, never read back.
-var keyNames = []string{"github", "nvidia", "gemini", "calendar"}
+var keyNames = []string{"github", "nvidia", "gemini", "calendar", "copy"}
 
 func (a *API) setKey(_ http.ResponseWriter, r *http.Request) (any, error) {
 	var in struct {
@@ -179,6 +200,9 @@ func (a *API) syncNow(_ http.ResponseWriter, r *http.Request) (any, error) {
 	case "github":
 		err := a.GitHub.Sync(r.Context())
 		return a.GitHub.Status(), err
+	case "copy":
+		err := a.Copy.Sync(r.Context())
+		return a.Copy.Status(), err
 	case "calendar":
 		err := a.Calendar.Sync(r.Context())
 		return a.Calendar.Status(), err
@@ -230,6 +254,9 @@ func (a *API) wipe(_ http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	if in.Confirm != "delete everything" {
 		return nil, core.InvalidError(`Type "delete everything" to confirm.`)
+	}
+	if err := a.Copy.Erase(r.Context()); err != nil {
+		return nil, err
 	}
 	if err := a.Store.Wipe(r.Context()); err != nil {
 		return nil, err

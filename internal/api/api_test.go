@@ -17,6 +17,7 @@ import (
 	"orbit/internal/calendar"
 	"orbit/internal/github"
 	"orbit/internal/gitwatch"
+	"orbit/internal/mirror"
 	"orbit/internal/schedule"
 	"orbit/internal/secret"
 	"orbit/internal/store/sqlite"
@@ -39,7 +40,7 @@ func start(t *testing.T) *server {
 	keys := &secret.File{Path: filepath.Join(t.TempDir(), "keys.json")}
 	apps := activitywatch.New(store, time.UTC)
 	apps.URL = "http://127.0.0.1:1"
-	a := &API{Calendar: calendar.New(store, func() string { return keys.Get("calendar") }, time.UTC), AI: ai.New(store, keys.Get, time.UTC), Apps: apps, GitHub: github.New(store, func() string { return keys.Get("github") }), Keys: keys, RemoveBackups: func() error { return nil },
+	a := &API{Copy: mirror.NewClient(store, func() string { return keys.Get("copy") }, time.UTC, t.TempDir()), Calendar: calendar.New(store, func() string { return keys.Get("calendar") }, time.UTC), AI: ai.New(store, keys.Get, time.UTC), Apps: apps, GitHub: github.New(store, func() string { return keys.Get("github") }), Keys: keys, RemoveBackups: func() error { return nil },
 		Store: store, Brief: brief.New(store, time.UTC), Watcher: gitwatch.New(store, log), Scheduler: schedule.New(log), Log: log, Version: "test"}
 	return &server{t, a.Handler(http.NotFoundHandler())}
 }

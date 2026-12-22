@@ -266,6 +266,7 @@ export type Settings = {
   github_username: string
   keep_days: number
   editor: string
+  copy_url: string
   phone_sync: boolean
   learning_sites: string[]
   learning_words: string[]
@@ -311,7 +312,9 @@ export type Status = {
     activitywatch: Health
     github: Health
     calendar: Health
+    copy: Health
   }
+  copy_of: string | null
   keys: Record<string, boolean>
   editors: { command: string; name: string }[]
   jobs: { name: string; every: string; running: boolean; last_run_at: string | null; last_error: string }[]

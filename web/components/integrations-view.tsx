@@ -5,7 +5,7 @@ import Link from "next/link"
 import { RefreshCwIcon } from "lucide-react"
 import { toast } from "sonner"
 
-import { Browser, Phone } from "@/components/devices"
+import { Browser, Phone, WebCopy } from "@/components/devices"
 import { LoadError, Page, Section, Skeleton } from "@/components/page"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -20,7 +20,7 @@ export function IntegrationsView() {
     <Page title="Integrations" intro="Where Orbit learns about your work, and whether it's getting through." narrow>
       <LoadError error={error} />
       {!data && !error && <Skeleton className="h-40" />}
-      {data && <div className="space-y-14"><Git git={data.integrations.git} /><Apps status={data.integrations.activitywatch} /><LeetCode status={data.integrations.leetcode} /><GitHub status={data.integrations.github} hasKey={data.keys.github} /><Calendar status={data.integrations.calendar} hasKey={data.keys.calendar} /><Browser /><Phone /></div>}
+      {data && <div className="space-y-14"><Git git={data.integrations.git} /><Apps status={data.integrations.activitywatch} /><LeetCode status={data.integrations.leetcode} /><GitHub status={data.integrations.github} hasKey={data.keys.github} /><Calendar status={data.integrations.calendar} hasKey={data.keys.calendar} /><Browser /><Phone /><WebCopy status={data.integrations.copy} hasKey={data.keys.copy} /></div>}
       {problems.length > 0 && (
         <Section title="Background problems" className="mt-12">
           <ul className="space-y-3">{problems.map((j) => <li key={j.name}><span className="font-medium">{j.name}</span><p className="text-sm break-words text-destructive">{j.last_error.split("\n")[0]}</p></li>)}</ul>

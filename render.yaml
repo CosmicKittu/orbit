@@ -1,0 +1,14 @@
+# Your copy of Orbit on Render. Steps are in docs/copy.md.
+services:
+  - type: web
+    name: orbit-copy
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: ORBIT_COPY_KEY # made by Orbit on your laptop
+        sync: false
+      - key: ORBIT_COPY_PASSWORD # yours, at least 12 characters
+        sync: false
+      - key: DATABASE_URL # PostgreSQL that isn't deleted after 30 days
+        sync: false

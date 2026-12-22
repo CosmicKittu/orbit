@@ -12,6 +12,14 @@ jobs:
   desktop:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: sample }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    env:
+      ORBIT_TEST_POSTGRES: postgres://postgres:sample@127.0.0.1:5432/postgres?sslmode=disable
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -21,3 +29,24 @@ jobs:
       - run: make build extension
       - run: make test
       - run: cd web && npx playwright install --with-deps chromium && npx playwright test
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: sample }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t orbit-copy .
+      - name: It starts as it would on Render
+        run: |
+          key=$(head -c 32 /dev/urandom | basenc --base64url | tr -d =)
+          docker run -d --name copy --network host -e PORT=8080 -e ORBIT_COPY_KEY="$key" -e ORBIT_COPY_PASSWORD="a long sample password" \
+            -e DATABASE_URL="postgres://postgres:sample@127.0.0.1:5432/postgres?sslmode=disable" orbit-copy
+          for _ in $(seq 20); do curl -fs http://127.0.0.1:8080/healthz && break; sleep 1; done
+          docker logs copy
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/tasks)" = 401
+          curl -fs http://127.0.0.1:8080/login | grep -q 'Sign in'

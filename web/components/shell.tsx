@@ -15,9 +15,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Toaster } from "@/components/ui/sonner"
 import { isUnreachable, send, useApi } from "@/lib/api"
-import { plural } from "@/lib/format"
+import { ago, plural } from "@/lib/format"
 import { flush, waiting } from "@/lib/outbox"
-import type { Project } from "@/lib/types"
+import type { Project, Status } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 const main = [
@@ -81,6 +81,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       <div className="min-w-0">
         {down && <Stopped />}
+        <CopyNote />
         <main id="main"><AIProvider><ActivateProvider>{children}</ActivateProvider></AIProvider></main>
       </div>
 
@@ -158,6 +159,13 @@ function Stopped() {
 }
 
 /** Notices when the service stops, and delivers waiting thoughts when it returns. */
+/** Says so when this is the copy on the web rather than the laptop. */
+function CopyNote() {
+  const { data } = useApi<Status>("/status")
+  if (!data?.copy_of) return null
+  return <p className="border-b px-5 py-2.5 text-sm text-muted-foreground sm:px-8">A copy from your laptop, sent {ago(data.copy_of)}. You can read everything and save thoughts here.</p>
+}
+
 function useDaemonWatch() {
   const { data, error } = useApi<{ status: string }>("/health", 15_000)
   const down = isUnreachable(error)

@@ -25,6 +25,7 @@ import (
 	"orbit/internal/core"
 	"orbit/internal/github"
 	"orbit/internal/gitwatch"
+	"orbit/internal/mirror"
 	"orbit/internal/opener"
 	"orbit/internal/schedule"
 	"orbit/internal/secret"
@@ -51,6 +52,8 @@ type API struct {
 	Calendar      *calendar.Client
 	AI            *ai.Service
 	RemoveBackups func() error
+	Copy          *mirror.Client
+	CopyOf        *time.Time // set when this is the copy: when it was sent
 	Pairing       Pairing
 	Phone         *PhoneServer
 }
@@ -247,8 +250,9 @@ func (a *API) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 	return map[string]any{
 		"version": a.Version, "started_at": a.StartedAt, "database": a.Database, "database_bytes": size,
 		"integrations": map[string]any{"git": a.Watcher.Status(), "leetcode": a.Brief.Practice.Client.Status(),
-			"activitywatch": a.Apps.Status(), "github": a.GitHub.Status(), "calendar": a.Calendar.Status()},
-		"keys": a.hasKeys(), "editors": opener.Editors(), "jobs": a.Scheduler.Statuses(),
+			"activitywatch": a.Apps.Status(), "github": a.GitHub.Status(), "calendar": a.Calendar.Status(), "copy": a.Copy.Status()},
+		"copy_of": a.CopyOf,
+		"keys":    a.hasKeys(), "editors": opener.Editors(), "jobs": a.Scheduler.Statuses(),
 	}, nil
 }
 
@@ -486,6 +490,16 @@ func (a *API) patchSettings(_ http.ResponseWriter, r *http.Request) (any, error)
 	}
 	if err := a.checkAISettings(in, &set); err != nil {
 		return nil, err
+	}
+	if in.CopyURL != nil {
+		set.CopyURL = ""
+		if strings.TrimSpace(*in.CopyURL) != "" {
+			link, err := mirror.CheckURL(*in.CopyURL)
+			if err != nil {
+				return nil, err
+			}
+			set.CopyURL = link
+		}
 	}
 	if in.PhoneSync != nil {
 		if a.Phone != nil {

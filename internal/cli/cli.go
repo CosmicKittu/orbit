@@ -49,6 +49,7 @@ Usage:
   orbit capture             Save a thought from a small window, for a shortcut
   orbit status              Is everything working?
   orbit daemon              Run the service in this terminal
+  orbit serve-copy          Run the copy on your own server (docs/copy.md)
   orbit version
 `
 
@@ -78,6 +79,8 @@ func Run(args []string, version string) int {
 	switch args[0] {
 	case "daemon":
 		return app.daemon(version)
+	case "serve-copy":
+		return serveCopy(version)
 	case "now":
 		return app.now(args[1:])
 	case "focus":
@@ -133,6 +136,18 @@ func (a *app) daemon(version string) int {
 	defer stop()
 	if err := daemon.Run(ctx, a.cfg, version, log); err != nil {
 		log.Error("orbit stopped", "error", err)
+		return 1
+	}
+	return 0
+}
+
+// serveCopy runs on a server, where there is no laptop to talk to.
+func serveCopy(version string) int {
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := daemon.ServeCopy(ctx, version, log); err != nil {
+		log.Error("the copy stopped", "error", err)
 		return 1
 	}
 	return 0
