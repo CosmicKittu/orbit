@@ -4,17 +4,35 @@ Work can resume from here. Updated with every push.
 
 ## Works and is tested
 
-- Phase 1: service, database, API, website, brain dump, projects, milestones, tasks, ideas, local Git tracking, recommendations, `orbit now`, `dump`, `capture`, `status`.
+Tested means: automatic tests on every push, with the real program, a real browser and sample data.
 
-## Untested, needs the real laptop
+- **Core:** service, database, API, website, brain dump, projects, milestones, tasks, ideas, Git tracking, recommendations, terminal commands.
+- **Doing:** focus sessions, two-minute starts, energy, LeetCode path with reviews.
+- **Looking back:** timeline, search, sessions, journal, weekly changelog, decisions, Ask Orbit, learning page, 12-week trends, portfolio.
+- **Browser extension:** in Chromium.
+- **Android app:** on an Android 15 emulator against a real Orbit: pairing, encryption, sync, the ten-second pause.
+- **Copy on the web:** against a real PostgreSQL, and as a container.
 
-- The systemd service starting at login.
-- The `Meta+Shift+Space` shortcut and the kdialog window on KDE Plasma (Wayland).
+## Tested only against stand-ins
 
-## Next, in order
+No live account was used. The stand-ins follow each service's documentation or source code.
 
-1. Focus sessions, energy levels, LeetCode practice with revision.
-2. ActivityWatch, session grouping, timeline search, resume, GitHub.
-3. Optional AI through NVIDIA or Gemini, journal, weekly changelog, Ask Orbit.
-4. Browser extension, Android companion, calendar.
-5. Phase 5 ideas, and the synced copy on Render.
+- NVIDIA and Gemini answers, LeetCode, GitHub, Google Calendar, ActivityWatch.
+
+## Untested
+
+- Everything in [docs/verify.md](docs/verify.md): the systemd service, the Plasma shortcut and window, opening your editor, awatcher on Plasma, a real phone, Render itself.
+- The extension in Firefox.
+
+## Known limits
+
+- The copy on the web is for reading and saving thoughts. Changes are made on the laptop.
+- The phone can't tell YouTube Shorts from the rest of YouTube.
+- The Android app has no permanent signing key, so updating means installing again.
+- A session can't be moved to another project by hand.
+
+## Not built
+
+- **Knowledge graph as a picture.** Skills link to projects, problems and pages on the Learning page instead.
+- **Semantic search.** It would send all your records to an outside service whose free terms ask you not to send personal information. Search works on words.
+- **PostgreSQL as the main database.** SQLite is enough for one person. PostgreSQL only backs the web copy.

@@ -53,7 +53,9 @@ export function Now({ action, breakIdea, gentle }: { action: Action | null; brea
     )
   }
 
-  const minutes = small ? "2 minutes" : action.estimated ? `about ${action.minutes} minutes` : `try ${action.minutes} minutes`
+  // An hour is hard to begin. A block of 25 minutes isn't, and the timer offers more at its end.
+  const block = action.kind !== "practice" && action.minutes > 30 ? 25 : action.minutes
+  const minutes = small ? "2 minutes" : action.estimated ? `about ${action.minutes} minutes${block < action.minutes ? `, starting with ${block}` : ""}` : `try ${block} minutes`
   const where = action.project_id
     ? <><Link href={`/project/?id=${action.project_id}`} className="text-foreground underline-offset-4 hover:underline">{action.project_name}</Link>, </>
     : action.project_name ? <><span className="text-foreground">{action.project_name}</span>, </> : null
@@ -61,7 +63,7 @@ export function Now({ action, breakIdea, gentle }: { action: Action | null; brea
   function start() {
     // Open the page inside the click, or the browser blocks it.
     if (action?.url) window.open(action.url, "_blank", "noopener")
-    void respond("start", small ? 2 : action?.minutes)
+    void respond("start", small ? 2 : block)
   }
 
   return (
@@ -73,7 +75,7 @@ export function Now({ action, breakIdea, gentle }: { action: Action | null; brea
         {where}<span className="text-time">{where ? minutes : minutes[0].toUpperCase() + minutes.slice(1)}</span>
       </p>
       <p className="mt-1 max-w-prose text-muted-foreground">
-        {small ? "That's the whole task. You're allowed to stop right after it." : action.reason}
+        {small ? `A first step for “${action.title}”. You're allowed to stop right after it.` : action.reason}
       </p>
       <div className="mt-7 flex flex-wrap items-center gap-2">
         {action.kind === "inbox"

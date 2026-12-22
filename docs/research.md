@@ -19,6 +19,6 @@ Orbit is not a treatment for ADHD or anything else, and no psychologist has revi
 
 ## Left out on purpose
 
-- **Streaks, points and scores.** The person this was built for asked for no guilt and no broken streaks.
+- **Streaks, points and scores.** A broken streak feels like failure, and a missed day should cost nothing.
 - **Time as achievement.** Hours in an editor are shown as time, never counted as progress.
 - **Medical claims.** If starting things is a constant struggle, a professional can do far more than a program.
