@@ -12,6 +12,7 @@ Tested means: automatic tests on every push, with the real program, a real brows
 - **Browser extension:** in Chromium.
 - **Android app:** on an Android 15 emulator against a real Orbit: pairing, encryption, sync, the ten-second pause.
 - **LeetCode, live:** reaching a public profile, a name that doesn't exist, and all 54 problems on the path. A profile with recent solves was only tested with sample answers.
+- **Installer:** installs, starts, restarts and removes the systemd service on Ubuntu.
 - **Copy on the web:** against a real PostgreSQL, and as a container.
 
 ## Tested only against stand-ins
@@ -22,7 +23,7 @@ No live account was used. The stand-ins follow each service's documentation or s
 
 ## Untested
 
-- Everything in [docs/verify.md](docs/verify.md): the systemd service, the Plasma shortcut and window, opening your editor, awatcher on Plasma, a real phone, Render itself.
+- Everything in [docs/verify.md](docs/verify.md): starting at login on CachyOS, the Plasma shortcut and window, opening your editor, awatcher on Plasma, a real phone, Render itself.
 - The extension in Firefox.
 
 ## Known limits

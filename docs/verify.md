@@ -28,4 +28,4 @@ These need your machine, your accounts or your phone, so they could not be teste
 systemctl --user status orbit   # memory and CPU time since it started
 ```
 
-With 60 repositories it used 23 MB of memory and no CPU time during an idle minute on the test machine.
+With 60 repositories it used 26 MB of memory and no CPU time during an idle minute on the test machine.
