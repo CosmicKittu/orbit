@@ -16,8 +16,10 @@ import (
 	"time"
 
 	"orbit/internal/activitywatch"
+	"orbit/internal/ai"
 	"orbit/internal/api"
 	"orbit/internal/brief"
+	"orbit/internal/calendar"
 	"orbit/internal/capture"
 	"orbit/internal/config"
 	"orbit/internal/github"
@@ -38,6 +40,9 @@ const (
 	appsEvery     = 5 * time.Minute
 	githubEvery   = 15 * time.Minute
 	pruneEvery    = 12 * time.Hour
+	calendarEvery = 30 * time.Minute
+	journalEvery  = time.Hour
+	sortEvery     = 15 * time.Minute
 )
 
 // Run serves until ctx ends, then finishes open requests and jobs.
@@ -96,9 +101,20 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 		return err
 	}})
 
-	a := &api.API{Apps: apps, GitHub: gh, Keys: keys, RemoveBackups: func() error { return removeBackups(cfg) },
+	cal := calendar.New(store, func() string { return keys.Get("calendar") }, time.Local)
+	sched.Add(schedule.Job{Name: api.CalendarJob, Every: calendarEvery, Run: cal.Sync})
+	sched.Add(schedule.Job{Name: api.JournalJob, Every: journalEvery, Run: briefing.WriteJournal})
+
+	assistant := ai.New(store, keys.Get, time.Local)
+	if cfg.TestAI != "" {
+		for i := range assistant.Providers {
+			assistant.Providers[i].URL = cfg.TestAI
+		}
+	}
+	a := &api.API{Calendar: cal, AI: assistant, Apps: apps, GitHub: gh, Keys: keys, RemoveBackups: func() error { return removeBackups(cfg) },
 		Store: store, Brief: briefing, Watcher: watcher, Scheduler: sched, Log: log,
 		Version: version, StartedAt: time.Now().UTC(), Database: cfg.Database()}
+	sched.Add(schedule.Job{Name: api.SortJob, Every: sortEvery, Run: a.SortWaiting})
 	server := &http.Server{
 		Handler:           a.Handler(webui.Handler()),
 		ReadHeaderTimeout: 5 * time.Second,

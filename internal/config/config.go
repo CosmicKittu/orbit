@@ -22,6 +22,10 @@ type Config struct {
 
 	// Where ActivityWatch listens. Only needed when its port was changed.
 	ActivityWatch string `toml:"activitywatch"`
+
+	// TestAI replaces every AI service with a stand-in on this computer. Only
+	// the tests set it, through ORBIT_TEST_AI.
+	TestAI string `toml:"-"`
 }
 
 func (c Config) Database() string { return filepath.Join(c.DataDir, "orbit.db") }
@@ -64,6 +68,12 @@ func Load() (Config, error) {
 	}
 	if u, err := url.Parse(c.ActivityWatch); err != nil || u.Scheme != "http" || !local(u.Hostname()) {
 		return c, fmt.Errorf("activitywatch must be a local address such as http://127.0.0.1:5600, not %q", c.ActivityWatch)
+	}
+	if v := os.Getenv("ORBIT_TEST_AI"); v != "" {
+		if u, err := url.Parse(v); err != nil || !local(u.Hostname()) {
+			return c, errors.New("ORBIT_TEST_AI must be a local address")
+		}
+		c.TestAI = v
 	}
 	if c.DataDir == "" {
 		base := os.Getenv("XDG_DATA_HOME")

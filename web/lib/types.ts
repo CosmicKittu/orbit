@@ -173,7 +173,7 @@ export type Moment = {
 }
 
 export type Reminder = {
-  kind: "deadline" | "quiet" | "unpushed" | "uncommitted" | "idea" | "github"
+  kind: "deadline" | "quiet" | "unpushed" | "uncommitted" | "idea" | "github" | "event" | "decision"
   text: string
   detail: string
   project_id: string | null
@@ -239,6 +239,7 @@ export type Home = {
   away_days: number
   switching: { projects: number; name: string; objective: string; project_id: string | null } | null
   break: string
+  coming: { title: string; at: string; minutes: number } | null
 }
 
 export type ProjectDetail = {
@@ -265,6 +266,13 @@ export type Settings = {
   keep_days: number
   editor: string
   paused_until: string | null
+  ai: boolean
+  ai_provider: string
+  ai_model: string
+  ai_preview: boolean
+  ai_auto_sort: boolean
+  ai_requests: number
+  ai_tokens: number
 }
 
 export type Health = { enabled: boolean; ok: boolean; message: string; last_sync_at: string | null }
@@ -286,8 +294,52 @@ export type Status = {
     leetcode: Health
     activitywatch: Health
     github: Health
+    calendar: Health
   }
   keys: Record<string, boolean>
   editors: { command: string; name: string }[]
   jobs: { name: string; every: string; running: boolean; last_run_at: string | null; last_error: string }[]
+}
+
+export type AIPayload = { provider: string; label: string; model: string; messages: { role: string; content: string }[] }
+
+export type AIStatus = {
+  providers: { name: string; label: string; key_url: string; models: string[]; limits: string; terms: string[]; terms_url: string }[]
+  requests_today: number
+  tokens_today: number
+}
+
+export type AIRequest = { id: string; at: string; provider: string; model: string; purpose: string; sent: string; answer: string; error: string; tokens: number }
+
+export type JournalEntry = {
+  day: string
+  facts: { counts: Counts; worked_on: string[]; finished: string[]; learned: string[]; unfinished: string[]; noticed: string[]; next: string[] }
+  note: string
+  reflection: string
+  reflection_by: string
+}
+
+export type Changelog = {
+  from: string
+  to: string
+  shipped: string[]
+  learned: string[]
+  fixed: string[]
+  started: string[]
+  continued: string[]
+  parked: string[]
+  next: string[]
+  counts: Counts
+}
+
+export type Decision = {
+  id: string
+  project_id: string | null
+  project_name: string
+  title: string
+  why: string
+  options: string
+  revisit_on: string | null
+  outcome: string
+  created_at: string
 }

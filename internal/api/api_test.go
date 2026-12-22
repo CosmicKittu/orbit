@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"orbit/internal/activitywatch"
+	"orbit/internal/ai"
 	"orbit/internal/brief"
+	"orbit/internal/calendar"
 	"orbit/internal/github"
 	"orbit/internal/gitwatch"
 	"orbit/internal/schedule"
@@ -37,7 +39,7 @@ func start(t *testing.T) *server {
 	keys := &secret.File{Path: filepath.Join(t.TempDir(), "keys.json")}
 	apps := activitywatch.New(store, time.UTC)
 	apps.URL = "http://127.0.0.1:1"
-	a := &API{Apps: apps, GitHub: github.New(store, func() string { return keys.Get("github") }), Keys: keys, RemoveBackups: func() error { return nil },
+	a := &API{Calendar: calendar.New(store, func() string { return keys.Get("calendar") }, time.UTC), AI: ai.New(store, keys.Get, time.UTC), Apps: apps, GitHub: github.New(store, func() string { return keys.Get("github") }), Keys: keys, RemoveBackups: func() error { return nil },
 		Store: store, Brief: brief.New(store, time.UTC), Watcher: gitwatch.New(store, log), Scheduler: schedule.New(log), Log: log, Version: "test"}
 	return &server{t, a.Handler(http.NotFoundHandler())}
 }
@@ -267,4 +269,30 @@ func TestTimelineSearchPauseAndWipe(t *testing.T) {
 	if list := s.call(200, "GET", "/projects", "")["list"].([]any); len(list) != 0 {
 		t.Error("projects survived")
 	}
+}
+
+func TestAIIsOffUntilTurnedOnAndShowsWhatItSends(t *testing.T) {
+	s := start(t)
+	id := s.call(200, "POST", "/tasks", `{"title":"Implement login"}`)["id"].(string)
+	if e := s.call(409, "POST", "/ai/steps", `{"id":"`+id+`"}`)["error"].(map[string]any); e["code"] != "ai_off" {
+		t.Errorf("error: %v", e)
+	}
+	s.call(200, "PUT", "/keys/gemini", `{"value":"sample-key"}`)
+	s.call(200, "PATCH", "/settings", `{"ai":true}`)
+	p := s.call(200, "POST", "/ai/steps", `{"id":"`+id+`"}`)["preview"].(map[string]any)
+	if p["label"] != "Google Gemini" || !strings.Contains(p["messages"].([]any)[1].(map[string]any)["content"].(string), "Implement login") {
+		t.Errorf("preview: %v", p)
+	}
+	if set := s.call(200, "PATCH", "/settings", `{"ai_provider":"nvidia"}`); set["ai"] != false {
+		t.Error("another service has other terms, so it must be turned on again")
+	}
+	if a := s.call(200, "POST", "/ask", `{"question":"what did I do today"}`); a["text"] == "" || a["by"] != "" {
+		t.Errorf("answer: %v", a)
+	}
+	s.call(400, "PUT", "/keys/calendar", `{"value":"http://insecure.example/x.ics"}`)
+	d := s.call(200, "POST", "/decisions", `{"title":"Use SQLite","why":"One file"}`)
+	s.call(200, "PUT", "/decisions/"+d["id"].(string), `{"title":"Use SQLite","outcome":"Good"}`)
+	s.call(204, "DELETE", "/decisions/"+d["id"].(string), "")
+	s.call(200, "GET", "/journal", "")
+	s.call(200, "GET", "/changelog", "")
 }

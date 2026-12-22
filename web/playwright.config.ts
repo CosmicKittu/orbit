@@ -6,7 +6,7 @@ export default defineConfig({
   fullyParallel: false, // each file runs its own Orbit on its own port
   workers: 3,
   use: {
-    locale: "en-GB", timezoneId: "Asia/Kolkata", screenshot: "only-on-failure",
+    actionTimeout: 8_000, locale: "en-GB", timezoneId: "Asia/Kolkata", screenshot: "only-on-failure",
     // Set CHROMIUM_PATH to use a browser you already have.
     launchOptions: { executablePath: process.env.CHROMIUM_PATH },
   },

@@ -20,21 +20,22 @@ SELECT p.id, p.name, p.state, p.state_source, p.importance, p.why, p.problem, p.
            SELECT MAX(last_activity_at) AS at FROM repositories r WHERE r.project_id = p.id AND r.ignored = 0
            UNION ALL SELECT MAX(occurred_at) FROM activity_events e WHERE e.project_id = p.id
            UNION ALL SELECT MAX(completed_at) FROM tasks t WHERE t.project_id = p.id
-           UNION ALL SELECT MAX(completed_at) FROM milestones m WHERE m.project_id = p.id))
+           UNION ALL SELECT MAX(completed_at) FROM milestones m WHERE m.project_id = p.id)), p.state_changed_at
 FROM projects p`
 
 func scanProject(r scanner) (core.Project, error) {
 	var p core.Project
 	var created, updated int64
-	var completed, last sql.NullInt64
+	var completed, last, changed sql.NullInt64
 	err := r.Scan(&p.ID, &p.Name, &p.State, &p.StateSource, &p.Importance, &p.Why, &p.Problem, &p.Learn, &p.Outcome,
 		&p.DoneWhen, &p.Objective, &created, &updated, &completed,
-		&p.MilestonesDone, &p.MilestonesTotal, &p.OpenTasks, &last)
+		&p.MilestonesDone, &p.MilestonesTotal, &p.OpenTasks, &last, &changed)
 	if err != nil {
 		return p, err
 	}
 	p.CreatedAt, p.UpdatedAt = fromMS(created), fromMS(updated)
 	p.CompletedAt, p.LastActivityAt = fromNull(completed), fromNull(last)
+	p.StateChangedAt = fromNull(changed)
 	p.Progress = core.Progress(p.MilestonesDone, p.MilestonesTotal)
 	return p, nil
 }

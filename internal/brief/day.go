@@ -10,7 +10,7 @@ import (
 	"orbit/internal/core"
 )
 
-const sessionGap = 45 * time.Minute // a longer pause starts a new session
+const sessionGap = 90 * time.Minute // a longer pause starts a new session; commits alone can be an hour apart
 
 // Usage is the payload of app and page events.
 type Usage struct {

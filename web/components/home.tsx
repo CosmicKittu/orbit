@@ -68,6 +68,7 @@ function Loaded({ home }: { home: Home }) {
           <EnergyPicker value={home.energy?.level ?? null} />
         </div>
         <Now action={home.now} breakIdea={home.break} />
+        {home.coming && <p className="mt-6 text-muted-foreground"><span className="text-foreground">{home.coming.title}</span> {home.coming.minutes < 1 ? "is starting." : <>at {clock(home.coming.at)}, <span className="text-time">in {duration(home.coming.minutes)}</span>.</>}</p>}
       </section>
 
       {home.switching && (
@@ -207,12 +208,12 @@ function Remember({ items }: { items: Reminder[] }) {
       ) : (
         <ul className="space-y-3.5">
           {items.map((r, i) => {
-            const href = r.url ? r.url : r.kind === "idea" ? "/ideas/" : r.project_id ? `/project/?id=${r.project_id}` : "/tasks/"
+            const href = r.url ? r.url : r.kind === "idea" ? "/ideas/" : r.kind === "decision" ? "/journal/" : r.kind === "event" ? "/integrations/" : r.project_id ? `/project/?id=${r.project_id}` : "/tasks/"
             return (
               <li key={i}>
                 <Link href={href} target={r.url ? "_blank" : undefined} rel={r.url ? "noreferrer" : undefined} className="group block">
                   <span className="underline-offset-4 group-hover:underline">{r.text}</span>
-                  <span className={`block text-sm ${r.kind === "deadline" ? "text-time" : "text-muted-foreground"}`}>{r.detail}</span>
+                  <span className={`block text-sm ${r.kind === "deadline" || r.kind === "event" ? "text-time" : "text-muted-foreground"}`}>{r.detail}</span>
                 </Link>
               </li>
             )

@@ -57,6 +57,7 @@ type Project struct {
 	Progress        *int       `json:"progress"` // percent, null without milestones
 	OpenTasks       int        `json:"open_tasks"`
 	LastActivityAt  *time.Time `json:"last_activity_at"`
+	StateChangedAt  *time.Time `json:"state_changed_at"`
 }
 
 // Progress is completed milestones over total, or nil when there are none.
@@ -258,6 +259,14 @@ type Settings struct {
 	KeepDays       int      `json:"keep_days"` // raw activity older than this is deleted; 0 keeps everything
 	Editor         string   `json:"editor"`    // what Resume opens; empty picks one
 
+	AI         bool   `json:"ai"`          // off until the user turns it on
+	AIProvider string `json:"ai_provider"` // nvidia | gemini
+	AIModel    string `json:"ai_model"`
+	AIPreview  bool   `json:"ai_preview"`   // show what will be sent before sending it
+	AIAutoSort bool   `json:"ai_auto_sort"` // sort new thoughts without asking each time
+	AIRequests int    `json:"ai_requests"`  // most requests in one day
+	AITokens   int    `json:"ai_tokens"`    // most tokens in one day
+
 	PausedUntil *time.Time `json:"paused_until"` // tracking rests until then
 }
 
@@ -268,6 +277,7 @@ func (s Settings) Paused(now time.Time) bool {
 func DefaultSettings() Settings {
 	return Settings{ScanRoots: []string{}, GitTracking: true, GitEmails: []string{}, ActiveLimit: 3, QuietAfterDays: 14,
 		Practice: true, PracticePerWeek: 3, AppTracking: true, ExcludedApps: []string{},
+		AIProvider: "gemini", AIPreview: true, AIRequests: 40, AITokens: 100_000,
 		Breaks: []string{"Walk around for five minutes", "Make tea", "Stretch your neck and shoulders", "Listen to one song, eyes closed",
 			"Look out of a window", "Doodle something", "Drink a glass of water", "Look up one small science question"}}
 }
@@ -289,6 +299,14 @@ type SettingsPatch struct {
 	GitHubUsername *string   `json:"github_username"`
 	KeepDays       *int      `json:"keep_days"`
 	Editor         *string   `json:"editor"`
+
+	AI         *bool   `json:"ai"`
+	AIProvider *string `json:"ai_provider"`
+	AIModel    *string `json:"ai_model"`
+	AIPreview  *bool   `json:"ai_preview"`
+	AIAutoSort *bool   `json:"ai_auto_sort"`
+	AIRequests *int    `json:"ai_requests"`
+	AITokens   *int    `json:"ai_tokens"`
 }
 
 // Query narrows a search. Zero values match everything.
@@ -354,4 +372,40 @@ type Attempt struct {
 	Result     string    `json:"result"` // solved | struggled | failed
 	Source     string    `json:"source"`
 	ExternalID string    `json:"-"`
+}
+
+// JournalEntry keeps three voices apart: what Orbit counted, what the user
+// wrote, and what an AI service made of it.
+type JournalEntry struct {
+	Day          string          `json:"day"`
+	Facts        json.RawMessage `json:"facts"`
+	Note         string          `json:"note"`
+	Reflection   string          `json:"reflection"`
+	ReflectionBy string          `json:"reflection_by"`
+}
+
+type Decision struct {
+	ID          string    `json:"id"`
+	ProjectID   *string   `json:"project_id"`
+	ProjectName string    `json:"project_name"`
+	Title       string    `json:"title"`
+	Why         string    `json:"why"`
+	Options     string    `json:"options"`
+	RevisitOn   *string   `json:"revisit_on"`
+	Outcome     string    `json:"outcome"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+// AIRequest records one request to an AI service, including what was sent.
+type AIRequest struct {
+	ID       string    `json:"id"`
+	At       time.Time `json:"at"`
+	Provider string    `json:"provider"`
+	Model    string    `json:"model"`
+	Purpose  string    `json:"purpose"`
+	Hash     string    `json:"-"`
+	Sent     string    `json:"sent"`
+	Answer   string    `json:"answer"`
+	Error    string    `json:"error"`
+	Tokens   int       `json:"tokens"`
 }

@@ -19,7 +19,7 @@ export function IntegrationsView() {
     <Page title="Integrations" intro="Where Orbit learns about your work, and whether it's getting through." narrow>
       <LoadError error={error} />
       {!data && !error && <Skeleton className="h-40" />}
-      {data && <div className="space-y-14"><Git git={data.integrations.git} /><Apps status={data.integrations.activitywatch} /><LeetCode status={data.integrations.leetcode} /><GitHub status={data.integrations.github} hasKey={data.keys.github} /></div>}
+      {data && <div className="space-y-14"><Git git={data.integrations.git} /><Apps status={data.integrations.activitywatch} /><LeetCode status={data.integrations.leetcode} /><GitHub status={data.integrations.github} hasKey={data.keys.github} /><Calendar status={data.integrations.calendar} hasKey={data.keys.calendar} /></div>}
       {problems.length > 0 && (
         <Section title="Background problems" className="mt-12">
           <ul className="space-y-3">{problems.map((j) => <li key={j.name}><span className="font-medium">{j.name}</span><p className="text-sm break-words text-destructive">{j.last_error.split("\n")[0]}</p></li>)}</ul>
@@ -75,6 +75,16 @@ function Apps({ status }: { status: Health }) {
       <StatusLine ok={status.ok} enabled={status.enabled}>{status.message || (status.ok ? "Counting time in your apps, only while you're at the computer." : "Looking for ActivityWatch.")}</StatusLine>
       <Button variant="secondary" className="mt-4" onClick={() => void sync()} disabled={busy}><RefreshCwIcon className={busy ? "animate-spin" : ""} /> Check now</Button>
       <p className="mt-3 max-w-prose text-sm text-muted-foreground">Orbit keeps the name of the app and the project. Window titles are only read to recognise the project, and are never stored. Private browser windows are skipped.</p>
+    </Section>
+  )
+}
+
+function Calendar({ status, hasKey }: { status: Health; hasKey: boolean }) {
+  return (
+    <Section title="Google Calendar" aside={status.last_sync_at && `Checked ${ago(status.last_sync_at)}`}>
+      <StatusLine ok={status.ok} enabled={status.enabled}>{status.message || "Reading what's coming up. Orbit suggests work that fits before your next event."}</StatusLine>
+      <div className="mt-4"><KeyField name="calendar" label="Your calendar address" saved={hasKey} placeholder="Secret address in iCal format" /></div>
+      <p className="mt-3 max-w-prose text-sm text-muted-foreground">In Google Calendar on a computer, open Settings, choose your calendar on the left, and copy &ldquo;Secret address in iCal format&rdquo;. It only allows reading, so Orbit can never change an event. New events can take a few hours to show up, because Google updates this address slowly.</p>
     </Section>
   )
 }

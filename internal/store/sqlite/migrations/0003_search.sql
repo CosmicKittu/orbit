@@ -85,7 +85,7 @@ CREATE TRIGGER find_problem_u AFTER UPDATE ON problems BEGIN
     UPDATE search_docs SET title = NEW.title, body = concat_ws(' ', NEW.topics, NEW.notes) WHERE kind = 'problem' AND ref = NEW.id;
 END;
 CREATE TRIGGER find_attempt_i AFTER INSERT ON problem_attempts BEGIN
-    UPDATE search_docs SET at = MAX(at, NEW.at) WHERE kind = 'problem' AND ref = NEW.problem_id;
+    UPDATE search_docs SET at = (SELECT MAX(at) FROM problem_attempts WHERE problem_id = NEW.problem_id) WHERE kind = 'problem' AND ref = NEW.problem_id;
 END;
 CREATE TRIGGER find_problem_d AFTER DELETE ON problems BEGIN DELETE FROM search_docs WHERE ref = OLD.id; END;
 

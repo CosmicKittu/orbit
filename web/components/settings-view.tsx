@@ -4,6 +4,7 @@ import { useState } from "react"
 import { XIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { AISettings } from "@/components/ai-settings"
 import { LoadError, Page, Section, Skeleton } from "@/components/page"
 import { Field } from "@/components/task-row"
 import { Button } from "@/components/ui/button"
@@ -117,6 +118,7 @@ function Form({ settings }: { settings: Settings }) {
           <Switch checked={settings.practice} onCheckedChange={(practice) => void save({ practice })} /> Suggest LeetCode practice
         </label>
       </Section>
+      <AISettings settings={settings} save={save} />
       <Tracking settings={settings} save={save} />
       <Section title="Real breaks">
         <p className="mb-4 max-w-prose text-muted-foreground">Orbit offers one of these when nothing appeals, or after a long stretch of focus. Keep the ones that work for you.</p>

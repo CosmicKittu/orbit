@@ -48,7 +48,7 @@ function Results({ q, kind }: { q: string; kind: string }) {
       {data.map((h) => (
         <li key={h.kind + h.ref}>
           <HitLink hit={h} />
-          <p className="text-sm text-muted-foreground">{[names[h.kind] ?? h.kind, h.project_name, ago(h.at)].filter(Boolean).join(", ")}</p>
+          <p className="text-sm text-muted-foreground">{[hitName(h.kind), h.project_name, ago(h.at)].filter(Boolean).join(", ")}</p>
         </li>
       ))}
     </ul>
@@ -59,6 +59,8 @@ const names: Record<string, string> = {
   project: "Project", milestone: "Milestone", task: "Task", idea: "Idea", thought: "Your words", commit: "Commit", file: "Edited file", page: "Read", github: "GitHub",
   event: "Calendar", problem: "LeetCode", focus: "Focus session", decision: "Decision", journal: "Journal",
 }
+
+export const hitName = (kind: string) => names[kind] ?? kind
 
 export function hitHref(h: Pick<Hit, "kind" | "project_id">) {
   if (h.project_id) return `/project/?id=${h.project_id}`

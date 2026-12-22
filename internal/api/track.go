@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"orbit/internal/calendar"
 	"orbit/internal/core"
 	"orbit/internal/opener"
 )
@@ -145,8 +146,22 @@ func (a *API) setKey(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if len(in.Value) > 1000 || strings.ContainsAny(in.Value, " \n\r\t") {
 		return nil, core.InvalidError("That doesn't look like a key. Copy it again, without spaces.")
 	}
+	if err := checkKey(name, in.Value); err != nil {
+		return nil, err
+	}
 	if err := a.Keys.Set(name, in.Value); err != nil {
 		return nil, err
+	}
+	switch name {
+	case "github":
+		a.Scheduler.Trigger(GitHubJob)
+	case "calendar":
+		if in.Value == "" {
+			if _, err := a.Store.DeleteActivity(r.Context(), calendar.Source); err != nil {
+				return nil, err
+			}
+		}
+		a.Scheduler.Trigger(CalendarJob)
 	}
 	return a.hasKeys(), nil
 }
@@ -164,6 +179,9 @@ func (a *API) syncNow(_ http.ResponseWriter, r *http.Request) (any, error) {
 	case "github":
 		err := a.GitHub.Sync(r.Context())
 		return a.GitHub.Status(), err
+	case "calendar":
+		err := a.Calendar.Sync(r.Context())
+		return a.Calendar.Status(), err
 	case "activitywatch":
 		err := a.Apps.Sync(r.Context())
 		return a.Apps.Status(), err

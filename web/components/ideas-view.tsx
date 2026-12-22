@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { ArrowRightIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { AIButton } from "@/components/ai"
 import { CaptureBox } from "@/components/capture"
 import { Empty, LoadError, Page, Section, Skeleton } from "@/components/page"
 import { EditableText } from "@/components/project-view"
@@ -59,6 +60,7 @@ function CaptureCard({ capture }: { capture: Capture }) {
     <li className="rounded-lg border bg-card">
       <div className="flex items-start gap-3 px-4 pt-3.5 pb-3">
         <p className="min-w-0 flex-1 break-words whitespace-pre-wrap text-muted-foreground">{capture.body} <span className="text-sm whitespace-nowrap">({ago(capture.created_at)})</span></p>
+        {capture.suggestions.some((s) => s.status === "pending" && s.method === "rules") && <AIButton job="sort" id={capture.id} onResult={() => toast("Sorted again. Your words are unchanged.")}>Sort with AI</AIButton>}
         {!single && pending.length > 1 && <Button size="sm" variant="ghost" onClick={() => void keepAll().catch(fail)}>Keep all</Button>}
       </div>
       <ul className="divide-y border-t">{pending.map((s) => <SuggestionRow key={s.id} s={s} />)}</ul>

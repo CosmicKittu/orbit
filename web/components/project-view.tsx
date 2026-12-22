@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { AIButton } from "@/components/ai"
 import { useActivate } from "@/components/activate"
 import { momentIcon } from "@/components/home"
 import { describe, OrbitRing } from "@/components/orbit-ring"
@@ -106,7 +107,7 @@ export function EditableText({ value, label, placeholder, onSave, className, mul
   const [draft, setDraft] = useState<string | null>(null)
   if (draft === null) {
     return (
-      <button onClick={() => setDraft(value)} aria-label={`${label}: ${value || "empty"}. Edit`} className={`-mx-2 block w-[calc(100%+1rem)] rounded-md px-2 py-1 text-left break-words whitespace-pre-wrap transition-colors hover:bg-card ${value ? "" : "text-muted-foreground"} ${className ?? ""}`}>
+      <button onClick={() => setDraft(value)} aria-label={`${label}: ${value || placeholder || "empty"}. Edit`} className={`-mx-2 block w-[calc(100%+1rem)] rounded-md px-2 py-1 text-left break-words whitespace-pre-wrap transition-colors hover:bg-card ${value ? "" : "text-muted-foreground"} ${className ?? ""}`}>
         {value || placeholder}
       </button>
     )
@@ -135,6 +136,27 @@ export function EditableText({ value, label, placeholder, onSave, className, mul
       }}
       className={`-mx-2 field-sizing-content block w-[calc(100%+1rem)] resize-none rounded-md bg-card px-2 py-1 ring-1 ring-input outline-none ${className ?? ""}`}
     />
+  )
+}
+
+function SuggestedMilestones({ project }: { project: Project }) {
+  const [list, setList] = useState<string[]>([])
+  const drop = (title: string) => setList((l) => l.filter((x) => x !== title))
+  return (
+    <div className="mt-2 -ml-3">
+      <AIButton<{ milestones: string[] }> job="milestones" id={project.id} onResult={(r) => setList(r.milestones)}>Suggest milestones</AIButton>
+      {list.length > 0 && (
+        <ul className="mt-1 divide-y border-y pl-3" aria-label="Suggested milestones">
+          {list.map((m) => (
+            <li key={m} className="flex items-center gap-2 py-1.5">
+              <span className="min-w-0 flex-1 break-words">{m}</span>
+              <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => drop(m)}>No</Button>
+              <Button size="sm" variant="secondary" onClick={() => void send("POST", `/projects/${project.id}/milestones`, { title: m }).then(() => drop(m), (e: Error) => { toast.error(e.message) })}>Add</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 
@@ -171,6 +193,7 @@ function Milestones({ project, list }: { project: Project; list: Milestone[] }) 
         <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a milestone" aria-label="New milestone" />
         <Button type="submit" variant="secondary" size="icon" aria-label="Add milestone" disabled={!title.trim()}><PlusIcon /></Button>
       </form>
+      <SuggestedMilestones project={project} />
     </Section>
   )
 }

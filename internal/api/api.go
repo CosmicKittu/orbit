@@ -18,7 +18,9 @@ import (
 	"time"
 
 	"orbit/internal/activitywatch"
+	"orbit/internal/ai"
 	"orbit/internal/brief"
+	"orbit/internal/calendar"
 	"orbit/internal/capture"
 	"orbit/internal/core"
 	"orbit/internal/github"
@@ -46,6 +48,8 @@ type API struct {
 	Apps          *activitywatch.Client
 	GitHub        *github.Client
 	Keys          *secret.File
+	Calendar      *calendar.Client
+	AI            *ai.Service
 	RemoveBackups func() error
 }
 
@@ -97,6 +101,7 @@ func (a *API) Handler(site http.Handler) http.Handler {
 
 	a.focusRoutes(route)
 	a.trackRoutes(route)
+	a.reflectRoutes(route)
 
 	route("GET /api/v1/settings", func(_ http.ResponseWriter, r *http.Request) (any, error) { return a.Store.Settings(r.Context()) })
 	route("PATCH /api/v1/settings", a.patchSettings)
@@ -155,6 +160,7 @@ func (a *API) wrap(h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		v, err := h(w, r)
 		var invalid core.InvalidError
+		var off ai.ErrOff
 		switch {
 		case err == nil && v == (written{}):
 		case err == nil && v == nil:
@@ -163,6 +169,8 @@ func (a *API) wrap(h handler) http.HandlerFunc {
 			writeJSON(w, http.StatusOK, v)
 		case errors.As(err, &invalid):
 			writeError(w, http.StatusBadRequest, "invalid", invalid.Error())
+		case errors.As(err, &off):
+			writeError(w, http.StatusConflict, "ai_off", off.Error())
 		case errors.Is(err, core.ErrNotFound):
 			writeError(w, http.StatusNotFound, "not_found", "That doesn't exist, or was deleted.")
 		case errors.Is(err, core.ErrActiveLimit):
@@ -230,7 +238,7 @@ func (a *API) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 	return map[string]any{
 		"version": a.Version, "started_at": a.StartedAt, "database": a.Database, "database_bytes": size,
 		"integrations": map[string]any{"git": a.Watcher.Status(), "leetcode": a.Brief.Practice.Client.Status(),
-			"activitywatch": a.Apps.Status(), "github": a.GitHub.Status()},
+			"activitywatch": a.Apps.Status(), "github": a.GitHub.Status(), "calendar": a.Calendar.Status()},
 		"keys": a.hasKeys(), "editors": opener.Editors(), "jobs": a.Scheduler.Statuses(),
 	}, nil
 }
@@ -267,6 +275,7 @@ func (a *API) addCapture(_ http.ResponseWriter, r *http.Request) (any, error) {
 	if in.CreatedAt != nil && in.CreatedAt.Before(at) {
 		at = *in.CreatedAt
 	}
+	defer a.Scheduler.TriggerIfOlder(SortJob, 0)
 	return a.Store.AddCapture(r.Context(), core.Capture{ID: in.ID, Body: in.Body, Source: in.Source, CreatedAt: at,
 		Suggestions: capture.Suggest(in.Body, at.In(a.Brief.Loc))})
 }
@@ -465,6 +474,9 @@ func (a *API) patchSettings(_ http.ResponseWriter, r *http.Request) (any, error)
 				set.Breaks = append(set.Breaks, b)
 			}
 		}
+	}
+	if err := a.checkAISettings(in, &set); err != nil {
+		return nil, err
 	}
 	if in.AppTracking != nil {
 		if *in.AppTracking && !set.AppTracking {

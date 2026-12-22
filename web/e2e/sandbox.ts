@@ -15,6 +15,7 @@ export function sandbox(port: number): Sandbox {
   const env: NodeJS.ProcessEnv = {
     PATH: path.join(home, "bin") + ":" + process.env.PATH, HOME: home, TZ: "Asia/Kolkata", NODE_ENV: "test",
     ORBIT_LISTEN: `127.0.0.1:${port}`, ORBIT_DATA_DIR: path.join(home, "data"), GIT_CONFIG_NOSYSTEM: "1",
+    ORBIT_TEST_AI: `http://127.0.0.1:${port + 200}`,
     ORBIT_ACTIVITYWATCH: `http://127.0.0.1:${port + 100}`, // nothing listens there unless a test starts it
   }
   fs.writeFileSync(path.join(home, ".gitconfig"), "[user]\n\temail = sample@example.com\n\tname = Sample Person\n[init]\n\tdefaultBranch = main\n")

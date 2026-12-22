@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
 
@@ -19,6 +20,8 @@ type Store interface {
 	PracticeStore
 	SearchStore
 	StateStore
+	JournalStore
+	AIStore
 	Backup(ctx context.Context, path string) error
 	// Wipe deletes everything.
 	Wipe(ctx context.Context) error
@@ -68,6 +71,8 @@ type CaptureStore interface {
 	// that already exists returns the stored capture unchanged.
 	AddCapture(ctx context.Context, c Capture) (Capture, error)
 	Captures(ctx context.Context, pendingOnly bool, limit int) ([]Capture, error)
+	Capture(ctx context.Context, id string) (Capture, error)
+	ReplaceSuggestions(ctx context.Context, captureID string, list []Suggestion) error
 	PendingSuggestions(ctx context.Context) (int, error)
 	DeleteCapture(ctx context.Context, id string) error
 	AcceptSuggestion(ctx context.Context, id string, o AcceptOverrides) (Suggestion, error)
@@ -79,6 +84,8 @@ type ActivityStore interface {
 	PutEvents(ctx context.Context, events []Event) error
 	// Events returns newest first. A nil projectID matches every project.
 	Events(ctx context.Context, from, to time.Time, projectID *string, limit int) ([]Event, error)
+	// DeleteEventsFrom forgets a source's events from a moment on.
+	DeleteEventsFrom(ctx context.Context, source string, from time.Time) error
 	AddFeedback(ctx context.Context, f Feedback) error
 	FeedbackSince(ctx context.Context, since time.Time) ([]Feedback, error)
 }
@@ -104,6 +111,23 @@ type SearchStore interface {
 	// Prune deletes raw activity older than the given time.
 	Prune(ctx context.Context, before time.Time) (int64, error)
 	DeleteActivity(ctx context.Context, source string) (int64, error)
+}
+
+type JournalStore interface {
+	Journal(ctx context.Context, limit int) ([]JournalEntry, error)
+	JournalDay(ctx context.Context, day string) (JournalEntry, error)
+	SaveJournal(ctx context.Context, day string, facts json.RawMessage) error
+	SetJournalNote(ctx context.Context, day, note string) error
+	SetReflection(ctx context.Context, day, text, by string) error
+	Decisions(ctx context.Context) ([]Decision, error)
+	SaveDecision(ctx context.Context, d Decision) (Decision, error)
+	DeleteDecision(ctx context.Context, id string) error
+}
+
+type AIStore interface {
+	AIRequests(ctx context.Context, since time.Time, limit int) ([]AIRequest, error)
+	AddAIRequest(ctx context.Context, a AIRequest) error
+	CachedAI(ctx context.Context, hash string, since time.Time) (*AIRequest, error)
 }
 
 // StateStore keeps small values for collectors, such as how far they got.

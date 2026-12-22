@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { CircleDotIcon, CodeXmlIcon, HistoryIcon, FolderGit2Icon, HouseIcon, LightbulbIcon, ListChecksIcon, PauseIcon, MoreHorizontalIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
+import { CircleDotIcon, CodeXmlIcon, HistoryIcon, FolderGit2Icon, HouseIcon, LightbulbIcon, ListChecksIcon, NotebookPenIcon, PauseIcon, TelescopeIcon, MoreHorizontalIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { AIProvider } from "@/components/ai"
 import { ActivateProvider } from "@/components/activate"
 import { CaptureBox } from "@/components/capture"
 import { Button } from "@/components/ui/button"
@@ -26,6 +27,8 @@ const main = [
   { href: "/ideas/", label: "Ideas", icon: LightbulbIcon, hotkey: "i" },
   { href: "/practice/", label: "LeetCode", icon: CodeXmlIcon, hotkey: "l" },
   { href: "/timeline/", label: "Timeline", icon: HistoryIcon, hotkey: "y" },
+  { href: "/journal/", label: "Journal", icon: NotebookPenIcon, hotkey: "j" },
+  { href: "/ask/", label: "Ask Orbit", icon: TelescopeIcon, hotkey: "a" },
 ]
 const more = [
   { href: "/integrations/", label: "Integrations", icon: PlugIcon, hotkey: "n" },
@@ -77,7 +80,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
       <div className="min-w-0">
         {down && <Stopped />}
-        <main id="main"><ActivateProvider>{children}</ActivateProvider></main>
+        <main id="main"><AIProvider><ActivateProvider>{children}</ActivateProvider></AIProvider></main>
       </div>
 
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">

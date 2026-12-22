@@ -5,12 +5,15 @@ package brief
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"path"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
+	"orbit/internal/calendar"
 	"orbit/internal/core"
 	"orbit/internal/github"
 	"orbit/internal/practice"
@@ -35,6 +38,7 @@ type Store interface {
 	core.FocusStore
 	core.PracticeStore
 	core.SearchStore
+	core.JournalStore
 }
 
 type Service struct {
@@ -74,7 +78,15 @@ type Home struct {
 	Practice  PracticeGlance     `json:"practice"`
 	AwayDays  int                `json:"away_days"` // 7 or more after a long break, otherwise 0
 	Switching *Switching         `json:"switching"`
-	Break     string             `json:"break"` // one idea for a real break
+	Break     string             `json:"break"`  // one idea for a real break
+	Coming    *Coming            `json:"coming"` // the next calendar event, when it is soon
+}
+
+// Coming is a calendar event in the next hours.
+type Coming struct {
+	Title   string    `json:"title"`
+	At      time.Time `json:"at"`
+	Minutes int       `json:"minutes"`
 }
 
 // PracticeGlance is the small practice line on the homepage.
@@ -146,6 +158,8 @@ type data struct {
 	sessions   []core.FocusSession
 	energy     *core.Energy
 	practice   practice.Summary
+	calendar   []core.Event // the next two weeks, soonest first
+	coming     *Coming
 }
 
 func (s *Service) load(ctx context.Context, minutes int) (d data, err error) {
@@ -183,6 +197,21 @@ func (s *Service) load(ctx context.Context, minutes int) (d data, err error) {
 	feedback, err := s.Store.FeedbackSince(ctx, d.now.Add(-48*time.Hour))
 	if err != nil {
 		return
+	}
+	if d.calendar, err = s.Store.Events(ctx, d.now, d.now.AddDate(0, 0, 14), nil, 500); err != nil {
+		return
+	}
+	d.calendar = slices.DeleteFunc(d.calendar, func(e core.Event) bool { return e.Kind != "calendar" })
+	slices.Reverse(d.calendar)
+	for _, e := range d.calendar {
+		if n := int(e.OccurredAt.Sub(d.now).Minutes()); !detail(e).AllDay && n <= 180 {
+			d.coming = &Coming{e.Title, e.OccurredAt, n}
+			// Suggest what fits before it, with a few minutes to get there.
+			if minutes == 0 && n >= 15 && n <= 95 {
+				minutes = n - 5
+			}
+			break
+		}
 	}
 	energy := ""
 	if d.energy != nil {
@@ -222,6 +251,10 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	if err != nil {
 		return Home{}, err
 	}
+	decisions, err := s.Store.Decisions(ctx)
+	if err != nil {
+		return Home{}, err
+	}
 	names := map[string]core.Project{}
 	h := Home{Now: d.pick, Inbox: d.inbox, Limit: d.settings.ActiveLimit, Projects: []core.Project{}}
 	for _, p := range d.projects {
@@ -240,6 +273,7 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	if len(d.practice.Due) > 0 {
 		h.Practice.Due = &d.practice.Due[0]
 	}
+	h.Coming = d.coming
 	h.AwayDays = awayDays(work, d.now)
 	h.Switching = switching(events, names, d.now)
 	if n := len(d.settings.Breaks); n > 0 {
@@ -249,7 +283,7 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	h.Week = work.count(midnight.AddDate(0, 0, -6), d.now)
 	h.Wins = wins(work, names, d.now, d.settings.QuietAfterDays)
 	h.Timeline = timeline(work, names, midnight, maxToday)
-	h.Remember = remember(d, ideas, s.open())
+	h.Remember = remember(d, ideas, s.open(), decisions)
 	return h, nil
 }
 
@@ -555,7 +589,7 @@ func timeline(w work, projects map[string]core.Project, midnight time.Time, limi
 
 // remember lists a few things that are easy to lose track of, most pressing
 // first. What is already recommended above is left out.
-func remember(d data, ideas []core.Idea, open []github.Item) []Reminder {
+func remember(d data, ideas []core.Idea, open []github.Item, decisions []core.Decision) []Reminder {
 	out := []Reminder{}
 	recommended := ""
 	if d.pick != nil {
@@ -567,6 +601,21 @@ func remember(d data, ideas []core.Idea, open []github.Item) []Reminder {
 		}
 		if days, ok := recommend.DaysUntil(*t.DueOn, d.now); ok && days <= 7 {
 			out = append(out, Reminder{"deadline", t.Title, dueText(days), t.ProjectID, ""})
+		}
+	}
+	for _, e := range d.calendar {
+		if detail(e).Deadline && len(out) < 3 {
+			at := e.OccurredAt.In(d.now.Location())
+			if days, ok := recommend.DaysUntil(at.Format(time.DateOnly), d.now); ok && days <= 7 {
+				text := strings.Replace(dueText(days), "due ", "", 1)
+				out = append(out, Reminder{"event", e.Title, text + ", in your calendar", nil, ""})
+			}
+		}
+	}
+	for _, x := range decisions {
+		if days, ok := recommend.DaysUntil(deref(x.RevisitOn), d.now); ok && days <= 0 && x.Outcome == "" {
+			out = append(out, Reminder{"decision", x.Title, "you wanted to look at this decision again", x.ProjectID, ""})
+			break
 		}
 	}
 	projects := map[string]core.Project{}
@@ -678,7 +727,23 @@ func (s *Service) Export(ctx context.Context) (map[string]any, error) {
 	put("problems", problems, e)
 	attempts, e := s.Store.AttemptsSince(ctx, time.UnixMilli(0))
 	put("problem_attempts", attempts, e)
+	journal, e := s.Store.Journal(ctx, -1)
+	put("journal", journal, e)
+	decisions, e := s.Store.Decisions(ctx)
+	put("decisions", decisions, e)
 	settings, e := s.Store.Settings(ctx)
 	put("settings", settings, e)
 	return out, err
+}
+
+func detail(e core.Event) (d calendar.Detail) {
+	_ = json.Unmarshal(e.Payload, &d)
+	return d
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
