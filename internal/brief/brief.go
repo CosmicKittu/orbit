@@ -1,0 +1,433 @@
+// Package brief assembles the answers on the homepage from stored records.
+// It only reports what was observed or confirmed.
+package brief
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"time"
+
+	"orbit/internal/core"
+	"orbit/internal/recommend"
+)
+
+const (
+	maxRemember = 4
+	maxWins     = 5
+	maxToday    = 12
+	winDays     = 14
+)
+
+type Store interface {
+	core.ProjectStore
+	core.TaskStore
+	core.IdeaStore
+	core.CaptureStore
+	core.ActivityStore
+	core.RepositoryStore
+	core.SettingsStore
+}
+
+type Service struct {
+	Store Store
+	Loc   *time.Location
+	Clock func() time.Time
+}
+
+func New(store Store, loc *time.Location) *Service {
+	return &Service{Store: store, Loc: loc, Clock: time.Now}
+}
+
+type Home struct {
+	Now      *recommend.Action `json:"now"`
+	LeftOff  *LeftOff          `json:"left_off"`
+	Today    Counts            `json:"today"`
+	Week     Counts            `json:"week"` // the last seven days, today included
+	Wins     []Moment          `json:"wins"`
+	Remember []Reminder        `json:"remember"`
+	Projects []core.Project    `json:"projects"` // active only
+	Timeline []Moment          `json:"timeline"` // today, newest first
+	Inbox    int               `json:"inbox"`
+	Limit    int               `json:"active_limit"`
+}
+
+type LeftOff struct {
+	Project    core.Project      `json:"project"`
+	Repository *core.Repository  `json:"repository"`
+	Files      []string          `json:"files"`
+	FilesFrom  string            `json:"files_from"` // changes | commit | ""
+	Commits    []core.CommitInfo `json:"commits"`
+	Tasks      []core.Task       `json:"tasks"`
+}
+
+type Counts struct {
+	Commits    int `json:"commits"`
+	Tasks      int `json:"tasks"`
+	Milestones int `json:"milestones"`
+}
+
+type Moment struct {
+	At        time.Time `json:"at"`
+	Kind      string    `json:"kind"` // commit | edit | task | milestone | fix | return
+	Text      string    `json:"text"`
+	Project   string    `json:"project"`
+	ProjectID *string   `json:"project_id"`
+}
+
+type Reminder struct {
+	Kind      string  `json:"kind"` // deadline | quiet | unpushed | uncommitted | idea
+	Text      string  `json:"text"`
+	Detail    string  `json:"detail"`
+	ProjectID *string `json:"project_id"`
+}
+
+// data is one consistent read of what both Home and Now need.
+type data struct {
+	now        time.Time
+	settings   core.Settings
+	projects   []core.Project
+	open       []core.Task
+	milestones []core.Milestone
+	repos      []core.Repository
+	inbox      int
+	pick       *recommend.Action
+}
+
+func (s *Service) load(ctx context.Context) (d data, err error) {
+	d.now = s.Clock().In(s.Loc)
+	if d.settings, err = s.Store.Settings(ctx); err != nil {
+		return
+	}
+	if d.projects, err = s.Store.Projects(ctx); err != nil {
+		return
+	}
+	if d.open, err = s.Store.Tasks(ctx, "open", ""); err != nil {
+		return
+	}
+	if d.milestones, err = s.Store.AllMilestones(ctx); err != nil {
+		return
+	}
+	if d.repos, err = s.Store.Repositories(ctx); err != nil {
+		return
+	}
+	if d.inbox, err = s.Store.PendingSuggestions(ctx); err != nil {
+		return
+	}
+	feedback, err := s.Store.FeedbackSince(ctx, d.now.Add(-48*time.Hour))
+	if err != nil {
+		return
+	}
+	d.pick = recommend.Pick(recommend.Input{Now: d.now, Projects: d.projects, Tasks: d.open, Milestones: d.milestones,
+		Repositories: d.repos, Feedback: feedback, PendingInbox: d.inbox})
+	return
+}
+
+// Now returns the single recommendation, or nil.
+func (s *Service) Now(ctx context.Context) (*recommend.Action, error) {
+	d, err := s.load(ctx)
+	return d.pick, err
+}
+
+func (s *Service) Home(ctx context.Context) (Home, error) {
+	d, err := s.load(ctx)
+	if err != nil {
+		return Home{}, err
+	}
+	ideas, err := s.Store.Ideas(ctx)
+	if err != nil {
+		return Home{}, err
+	}
+	done, err := s.Store.Tasks(ctx, "done", "")
+	if err != nil {
+		return Home{}, err
+	}
+	// The last 90 days are enough to notice a return after a long break.
+	events, err := s.Store.Events(ctx, d.now.AddDate(0, 0, -90), d.now.Add(time.Minute), nil, 5000)
+	if err != nil {
+		return Home{}, err
+	}
+	names := map[string]core.Project{}
+	h := Home{Now: d.pick, Inbox: d.inbox, Limit: d.settings.ActiveLimit, Projects: []core.Project{}}
+	for _, p := range d.projects {
+		names[p.ID] = p
+		if p.State == core.Active {
+			h.Projects = append(h.Projects, p)
+		}
+	}
+	midnight := time.Date(d.now.Year(), d.now.Month(), d.now.Day(), 0, 0, 0, 0, s.Loc)
+	h.LeftOff = leftOff(d)
+	h.Today = count(events, done, d.milestones, midnight)
+	h.Week = count(events, done, d.milestones, midnight.AddDate(0, 0, -6))
+	h.Wins = wins(events, done, d.milestones, names, d.now, d.settings.QuietAfterDays)
+	h.Timeline = timeline(events, done, d.milestones, names, midnight)
+	h.Remember = remember(d, ideas)
+	return h, nil
+}
+
+// leftOff describes the project with the most recent real activity.
+func leftOff(d data) *LeftOff {
+	var out *LeftOff
+	for _, p := range d.projects { // already newest activity first
+		if p.LastActivityAt != nil && p.State != core.Completed {
+			out = &LeftOff{Project: p, Files: []string{}, Commits: []core.CommitInfo{}, Tasks: []core.Task{}}
+			break
+		}
+	}
+	if out == nil {
+		return nil
+	}
+	for _, r := range d.repos { // also newest first
+		if r.ProjectID != nil && *r.ProjectID == out.Project.ID && !r.Ignored {
+			out.Repository = &r
+			break
+		}
+	}
+	if r := out.Repository; r != nil {
+		out.Commits = append(out.Commits, r.Snapshot.MyCommits[:min(3, len(r.Snapshot.MyCommits))]...)
+		for _, f := range r.Snapshot.Changed[:min(5, len(r.Snapshot.Changed))] {
+			out.Files, out.FilesFrom = append(out.Files, f.Path), "changes"
+		}
+		if len(out.Files) == 0 && len(r.Snapshot.MyCommits) > 0 {
+			files := r.Snapshot.MyCommits[0].Files
+			if len(files) > 0 {
+				out.Files, out.FilesFrom = append(out.Files, files[:min(5, len(files))]...), "commit"
+			}
+		}
+	}
+	for _, t := range d.open {
+		if t.ProjectID != nil && *t.ProjectID == out.Project.ID && len(out.Tasks) < 3 {
+			out.Tasks = append(out.Tasks, t)
+		}
+	}
+	return out
+}
+
+func count(events []core.Event, done []core.Task, ms []core.Milestone, since time.Time) (c Counts) {
+	for _, e := range events {
+		if e.Kind == "commit" && !e.OccurredAt.Before(since) {
+			c.Commits++
+		}
+	}
+	for _, t := range done {
+		if t.CompletedAt != nil && !t.CompletedAt.Before(since) {
+			c.Tasks++
+		}
+	}
+	for _, m := range ms {
+		if m.CompletedAt != nil && !m.CompletedAt.Before(since) {
+			c.Milestones++
+		}
+	}
+	return c
+}
+
+var fixCommit = regexp.MustCompile(`(?i)^(?:fix(?:es|ed)?|bugfix|hotfix)\b(?:\([^)]*\))?!?:?\s+\S`)
+
+// wins picks recent accomplishments. Every line comes from a completed item,
+// a commit message, or a measured gap between two dates.
+func wins(events []core.Event, done []core.Task, ms []core.Milestone, projects map[string]core.Project, now time.Time, quietDays int) []Moment {
+	since := now.AddDate(0, 0, -winDays)
+	var out []Moment
+	for _, m := range ms {
+		if m.CompletedAt != nil && m.CompletedAt.After(since) {
+			out = append(out, Moment{*m.CompletedAt, "milestone", m.Title, projects[m.ProjectID].Name, &m.ProjectID})
+		}
+	}
+	for _, t := range done {
+		if t.CompletedAt != nil && t.CompletedAt.After(since) {
+			out = append(out, Moment{*t.CompletedAt, "task", t.Title, t.ProjectName, t.ProjectID})
+		}
+	}
+	newer := map[string]time.Time{} // per project, the event after the one being read
+	for _, e := range events {      // newest first
+		if e.Kind == "commit" && e.OccurredAt.After(since) && fixCommit.MatchString(e.Title) {
+			out = append(out, Moment{e.OccurredAt, "fix", e.Title, e.ProjectName, e.ProjectID})
+		}
+		if e.ProjectID == nil {
+			continue
+		}
+		if next, ok := newer[*e.ProjectID]; ok && next.After(since) {
+			if days := int(next.Sub(e.OccurredAt).Hours() / 24); days >= quietDays {
+				out = append(out, Moment{next, "return", fmt.Sprintf("Came back after %d days", days), e.ProjectName, e.ProjectID})
+			}
+		}
+		newer[*e.ProjectID] = e.OccurredAt
+	}
+	rank := map[string]int{"milestone": 0, "return": 1, "task": 2, "fix": 3}
+	slices.SortStableFunc(out, func(a, b Moment) int {
+		return cmp.Or(cmp.Compare(rank[a.Kind], rank[b.Kind]), b.At.Compare(a.At))
+	})
+	out = out[:min(maxWins, len(out))]
+	slices.SortStableFunc(out, func(a, b Moment) int { return b.At.Compare(a.At) })
+	return append([]Moment{}, out...)
+}
+
+func timeline(events []core.Event, done []core.Task, ms []core.Milestone, projects map[string]core.Project, midnight time.Time) []Moment {
+	out := []Moment{}
+	type group struct {
+		index int
+		files map[string]bool
+		first string
+	}
+	groups := map[string]*group{} // edits in one project and hour become one line
+	for _, e := range events {
+		if e.OccurredAt.Before(midnight) {
+			continue
+		}
+		if e.Kind != "file_changed" {
+			out = append(out, Moment{e.OccurredAt, e.Kind, e.Title, e.ProjectName, e.ProjectID})
+			continue
+		}
+		key := e.ProjectName + e.OccurredAt.Format("15")
+		g := groups[key]
+		if g == nil {
+			g = &group{index: len(out), files: map[string]bool{}, first: path.Base(e.Title)}
+			groups[key] = g
+			out = append(out, Moment{e.OccurredAt, "edit", "", e.ProjectName, e.ProjectID})
+		}
+		g.files[e.Title] = true
+	}
+	for _, g := range groups {
+		text := "Edited " + g.first
+		if n := len(g.files) - 1; n == 1 {
+			text += " and 1 other file"
+		} else if n > 1 {
+			text += fmt.Sprintf(" and %d other files", n)
+		}
+		out[g.index].Text = text
+	}
+	for _, t := range done {
+		if t.CompletedAt != nil && !t.CompletedAt.Before(midnight) {
+			out = append(out, Moment{*t.CompletedAt, "task", "Finished: " + t.Title, t.ProjectName, t.ProjectID})
+		}
+	}
+	for _, m := range ms {
+		if m.CompletedAt != nil && !m.CompletedAt.Before(midnight) {
+			out = append(out, Moment{*m.CompletedAt, "milestone", "Milestone reached: " + m.Title, projects[m.ProjectID].Name, &m.ProjectID})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Moment) int { return b.At.Compare(a.At) })
+	return out[:min(maxToday, len(out))]
+}
+
+// remember lists a few things that are easy to lose track of, most pressing
+// first. What is already recommended above is left out.
+func remember(d data, ideas []core.Idea) []Reminder {
+	out := []Reminder{}
+	recommended := ""
+	if d.pick != nil {
+		recommended = d.pick.Key
+	}
+	for _, t := range d.open { // soonest date first
+		if t.DueOn == nil || "task:"+t.ID == recommended || len(out) >= 2 {
+			continue
+		}
+		if days, ok := recommend.DaysUntil(*t.DueOn, d.now); ok && days <= 7 {
+			out = append(out, Reminder{"deadline", t.Title, dueText(days), t.ProjectID})
+		}
+	}
+	projects := map[string]core.Project{}
+	quiet := 0
+	for _, p := range slices.Backward(d.projects) { // longest quiet first
+		projects[p.ID] = p
+		if p.State != core.Active || quiet >= 2 {
+			continue
+		}
+		since := p.CreatedAt
+		if p.LastActivityAt != nil {
+			since = *p.LastActivityAt
+		}
+		if days := int(d.now.Sub(since).Hours() / 24); days >= d.settings.QuietAfterDays {
+			quiet++
+			out = append(out, Reminder{"quiet", p.Name, fmt.Sprintf("quiet for %d days", days), &p.ID})
+		}
+	}
+	var unpushed, uncommitted bool
+	for _, r := range d.repos {
+		if r.Ignored || r.MissingSince != nil || r.ProjectID == nil || r.LastActivityAt == nil {
+			continue
+		}
+		days := int(d.now.Sub(*r.LastActivityAt).Hours() / 24)
+		p := projects[*r.ProjectID]
+		if !unpushed && r.Snapshot.Ahead > 0 && days >= 2 {
+			unpushed = true
+			out = append(out, Reminder{"unpushed", p.Name, countText(r.Snapshot.Ahead, "commit") + " not pushed yet", r.ProjectID})
+		}
+		// Active projects with changes are already offered as an action.
+		if !uncommitted && p.State == core.Noticed && days >= d.settings.QuietAfterDays && hasTrackedChange(r) {
+			uncommitted = true
+			out = append(out, Reminder{"uncommitted", p.Name, fmt.Sprintf("changes left uncommitted %d days ago", days), r.ProjectID})
+		}
+	}
+	// One parked idea resurfaces each week, in turn.
+	var old []core.Idea
+	for _, i := range ideas {
+		if d.now.Sub(i.CreatedAt) >= 7*24*time.Hour {
+			old = append(old, i)
+		}
+	}
+	if len(old) > 0 {
+		_, week := d.now.ISOWeek()
+		i := old[week%len(old)]
+		out = append(out, Reminder{"idea", i.Title, "an idea from " + i.CreatedAt.In(d.now.Location()).Format("2 January"), i.ProjectID})
+	}
+	return out[:min(maxRemember, len(out))]
+}
+
+func hasTrackedChange(r core.Repository) bool {
+	return slices.ContainsFunc(r.Snapshot.Changed, func(f core.ChangedFile) bool { return f.Status != "untracked" })
+}
+
+func dueText(days int) string {
+	switch {
+	case days < -1:
+		return fmt.Sprintf("the date passed %d days ago", -days)
+	case days == -1:
+		return "the date was yesterday"
+	case days == 0:
+		return "due today"
+	case days == 1:
+		return "due tomorrow"
+	}
+	return fmt.Sprintf("due in %d days", days)
+}
+
+func countText(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// Export gathers every stored record for a JSON download.
+func (s *Service) Export(ctx context.Context) (map[string]any, error) {
+	out := map[string]any{"exported_at": s.Clock().UTC(), "format": 1}
+	var err error
+	put := func(key string, v any, e error) {
+		out[key] = v
+		if err == nil {
+			err = e
+		}
+	}
+	projects, e := s.Store.Projects(ctx)
+	put("projects", projects, e)
+	milestones, e := s.Store.AllMilestones(ctx)
+	put("milestones", milestones, e)
+	tasks, e := s.Store.Tasks(ctx, "", "")
+	put("tasks", tasks, e)
+	ideas, e := s.Store.Ideas(ctx)
+	put("ideas", ideas, e)
+	captures, e := s.Store.Captures(ctx, false, -1)
+	put("captures", captures, e)
+	repos, e := s.Store.Repositories(ctx)
+	put("repositories", repos, e)
+	events, e := s.Store.Events(ctx, time.UnixMilli(0), s.Clock().AddDate(1, 0, 0), nil, -1)
+	put("activity", events, e)
+	settings, e := s.Store.Settings(ctx)
+	put("settings", settings, e)
+	return out, err
+}

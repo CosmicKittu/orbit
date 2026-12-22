@@ -1,0 +1,91 @@
+package core
+
+import (
+	"context"
+	"time"
+)
+
+// Store is everything Orbit needs from a database. The SQLite implementation
+// lives in internal/store/sqlite.
+type Store interface {
+	ProjectStore
+	TaskStore
+	IdeaStore
+	CaptureStore
+	ActivityStore
+	RepositoryStore
+	SettingsStore
+	Backup(ctx context.Context, path string) error
+	Size(ctx context.Context) (int64, error)
+	Close() error
+}
+
+type ProjectStore interface {
+	Projects(ctx context.Context) ([]Project, error)
+	Project(ctx context.Context, id string) (Project, error)
+	CreateProject(ctx context.Context, p Project) (Project, error)
+	// UpdateProject applies an edit made by the user, after which the project
+	// is theirs and AutoManage leaves its state alone.
+	UpdateProject(ctx context.Context, id string, patch ProjectPatch) (Project, error)
+	// DeleteProject also marks its repositories ignored, so the next scan does
+	// not bring the project back.
+	DeleteProject(ctx context.Context, id string) error
+	// AutoManage fills free active slots with the automatically managed
+	// projects touched since the given time, and releases the others.
+	AutoManage(ctx context.Context, since time.Time) error
+
+	Milestones(ctx context.Context, projectID string) ([]Milestone, error)
+	AllMilestones(ctx context.Context) ([]Milestone, error)
+	AddMilestone(ctx context.Context, projectID, title string) (Milestone, error)
+	UpdateMilestone(ctx context.Context, id string, patch MilestonePatch) (Milestone, error)
+	DeleteMilestone(ctx context.Context, id string) error
+}
+
+type TaskStore interface {
+	// Tasks filters by status and project; empty strings match everything.
+	Tasks(ctx context.Context, status, projectID string) ([]Task, error)
+	Task(ctx context.Context, id string) (Task, error)
+	CreateTask(ctx context.Context, t Task) (Task, error)
+	UpdateTask(ctx context.Context, id string, patch TaskPatch) (Task, error)
+	DeleteTask(ctx context.Context, id string) error
+}
+
+type IdeaStore interface {
+	Ideas(ctx context.Context) ([]Idea, error)
+	CreateIdea(ctx context.Context, i Idea) (Idea, error)
+	UpdateIdea(ctx context.Context, id string, patch IdeaPatch) (Idea, error)
+	DeleteIdea(ctx context.Context, id string) error
+}
+
+type CaptureStore interface {
+	// AddCapture stores the words and the suggestions together. Adding an id
+	// that already exists returns the stored capture unchanged.
+	AddCapture(ctx context.Context, c Capture) (Capture, error)
+	Captures(ctx context.Context, pendingOnly bool, limit int) ([]Capture, error)
+	PendingSuggestions(ctx context.Context) (int, error)
+	DeleteCapture(ctx context.Context, id string) error
+	AcceptSuggestion(ctx context.Context, id string, o AcceptOverrides) (Suggestion, error)
+	DismissSuggestion(ctx context.Context, id string) (Suggestion, error)
+}
+
+type ActivityStore interface {
+	// PutEvents inserts events, updating any with a known (source, external id).
+	PutEvents(ctx context.Context, events []Event) error
+	// Events returns newest first. A nil projectID matches every project.
+	Events(ctx context.Context, from, to time.Time, projectID *string, limit int) ([]Event, error)
+	AddFeedback(ctx context.Context, f Feedback) error
+	FeedbackSince(ctx context.Context, since time.Time) ([]Feedback, error)
+}
+
+type RepositoryStore interface {
+	Repositories(ctx context.Context) ([]Repository, error)
+	Repository(ctx context.Context, id string) (Repository, error)
+	SaveRepository(ctx context.Context, r Repository) error
+	// SetRepositoryIgnored stops or resumes scanning one repository.
+	SetRepositoryIgnored(ctx context.Context, id string, ignored bool) error
+}
+
+type SettingsStore interface {
+	Settings(ctx context.Context) (Settings, error)
+	SaveSettings(ctx context.Context, s Settings) error
+}
