@@ -136,13 +136,20 @@ func read(ctx context.Context, prev core.Repository, extraEmails []string, now t
 	stampFiles(prev.Path, &r.snapshot)
 	r.snapshot.LastCommit, r.snapshot.MyCommits, r.snapshot.Languages = prev.Snapshot.LastCommit, prev.Snapshot.MyCommits, prev.Snapshot.Languages
 
-	if raw, err := git(ctx, prev.Path, "config", "--get", "remote.origin.url"); err == nil {
-		r.remoteURL = stripCredentials(strings.TrimSpace(raw))
-	}
 	emails := slices.Clone(extraEmails)
-	if own, err := git(ctx, prev.Path, "config", "--get", "user.email"); err == nil {
-		emails = append(emails, own)
+	// One call for both, because starting git is most of what a scan costs.
+	// It fails when neither is set.
+	config, _ := git(ctx, prev.Path, "config", "-z", "--get-regexp", `^(remote\.origin\.url|user\.email)$`)
+	own := ""
+	for entry := range strings.SplitSeq(config, "\x00") {
+		switch key, value, _ := strings.Cut(entry, "\n"); key {
+		case "remote.origin.url":
+			r.remoteURL = stripCredentials(strings.TrimSpace(value))
+		case "user.email":
+			own = value // the last one wins, as it does for git
+		}
 	}
+	emails = append(emails, own)
 	for i := range emails {
 		emails[i] = strings.ToLower(strings.TrimSpace(emails[i]))
 	}

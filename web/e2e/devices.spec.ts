@@ -58,18 +58,19 @@ test("the extension connects, notices learning, and keeps a thought while Orbit 
   await expect(popup.getByRole("heading", { name: "Submit the OS assignment" })).toBeVisible()
 
   // Time passes on each page; the clock is moved instead of waiting for it.
-  const spend = async (url: string) => {
+  const spend = async (url: string, title: string) => {
     await page.bringToFront()
     await page.goto(`http://127.0.0.1:${SITE}${url}`)
-    const seen = () => worker.evaluate(async () => ((await chrome.storage.session.get("current")) as { current?: { page: { url: string } } }).current?.page.url ?? "")
-    await expect.poll(seen).toContain(url)
+    const seen = () => worker.evaluate(async () => ((await chrome.storage.session.get("current")) as { current?: { page: { url: string; title: string } } }).current?.page)
+    await expect.poll(seen).toEqual({ url: `http://127.0.0.1:${SITE}${url}`, title })
+    await page.waitForTimeout(500) // the browser may still report the same page again
     await worker.evaluate(async () => {
       const { current } = (await chrome.storage.session.get("current")) as { current: { since: number } }
       await chrome.storage.session.set({ current: { ...current, since: current.since - 80_000 } })
     })
   }
-  await spend("/docs/channels?session=private")
-  await spend("/account")
+  await spend("/docs/channels?session=private", "How channels work")
+  await spend("/account", "My bank")
   await popup.bringToFront()
   await popup.getByLabel("A thought to keep").fill("Try a worker pool")
   await popup.keyboard.press("Enter")
