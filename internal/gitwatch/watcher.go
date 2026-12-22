@@ -88,6 +88,10 @@ func (w *Watcher) Scan(ctx context.Context, full bool) error {
 		w.setStatus(Status{OK: true, Message: "Git tracking is off."})
 		return nil
 	}
+	if set.Paused(w.now()) {
+		w.setStatus(Status{OK: true, Message: "Tracking is paused."})
+		return nil
+	}
 	if _, err := exec.LookPath("git"); err != nil {
 		w.setStatus(Status{Enabled: true, Message: "The git command isn't installed."})
 		return nil

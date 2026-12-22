@@ -2,6 +2,13 @@ export function plural(n: number, one: string, many = one + "s") {
   return `${n} ${n === 1 ? one : many}`
 }
 
+/** "45 min", "2 h", "3 h 10 min" */
+export function duration(minutes: number) {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return [h > 0 && `${h} h`, (m > 0 || h === 0) && `${m} min`].filter(Boolean).join(" ")
+}
+
 /** "just now", "3 hours ago", "yesterday", "12 days ago" */
 export function ago(iso: string, now = new Date()): string {
   const then = new Date(iso)

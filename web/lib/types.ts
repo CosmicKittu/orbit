@@ -173,13 +173,45 @@ export type Moment = {
 }
 
 export type Reminder = {
-  kind: "deadline" | "quiet" | "unpushed" | "uncommitted" | "idea"
+  kind: "deadline" | "quiet" | "unpushed" | "uncommitted" | "idea" | "github"
   text: string
   detail: string
   project_id: string | null
+  url?: string
 }
 
-export type Counts = { problems: number; focus_minutes: number; commits: number; tasks: number; milestones: number }
+export type Counts = { problems: number; focus_minutes: number; commits: number; tasks: number; milestones: number; coding_minutes: number; learning_minutes: number }
+
+export type WorkSession = {
+  from: string
+  to: string
+  project_id: string
+  project: string
+  minutes: number
+  commits: string[]
+  files: number
+  apps: string[]
+  pages: string[]
+  focus_minutes: number
+}
+
+export type Day = {
+  date: string
+  counts: Counts
+  sessions: WorkSession[]
+  moments: Moment[]
+  apps: { app: string; category: string; minutes: number }[]
+}
+
+export type Hit = {
+  kind: string
+  ref: string
+  at: string
+  project_id: string | null
+  project_name: string
+  title: string
+  body: string
+}
 
 export type Home = {
   now: Action | null
@@ -191,6 +223,7 @@ export type Home = {
     commits: Commit[]
     tasks: Task[]
     next_step: string
+    pages: { title: string; url: string }[]
   } | null
   today: Counts
   week: Counts
@@ -226,7 +259,15 @@ export type Settings = {
   practice_per_week: number
   leetcode_username: string
   breaks: string[]
+  app_tracking: boolean
+  excluded_apps: string[]
+  github_username: string
+  keep_days: number
+  editor: string
+  paused_until: string | null
 }
+
+export type Health = { enabled: boolean; ok: boolean; message: string; last_sync_at: string | null }
 
 export type Status = {
   version: string
@@ -242,7 +283,11 @@ export type Status = {
       repositories: number
       failing: number
     }
-    leetcode: { enabled: boolean; ok: boolean; message: string; last_sync_at: string | null }
+    leetcode: Health
+    activitywatch: Health
+    github: Health
   }
+  keys: Record<string, boolean>
+  editors: { command: string; name: string }[]
   jobs: { name: string; every: string; running: boolean; last_run_at: string | null; last_error: string }[]
 }

@@ -38,6 +38,13 @@ Usage:
   orbit focus "write tests"  Start a focus session. Without words, on the suggestion
       --minutes 25
       --stop "next step"    put it down, with a note on where to pick up
+  orbit today               What you did today
+  orbit resume              Where you left off
+      --open                and open it in your editor
+  orbit projects            Active projects and how far they are
+  orbit pause               Stop tracking for an hour
+      --minutes 30          or for as long as you say
+      --end                 track again now
   orbit dump "a thought"    Save a thought. Works even when Orbit isn't running
   orbit capture             Save a thought from a small window, for a shortcut
   orbit status              Is everything working?
@@ -75,6 +82,14 @@ func Run(args []string, version string) int {
 		return app.now(args[1:])
 	case "focus":
 		return app.focus(args[1:])
+	case "today":
+		return app.today(args[1:])
+	case "resume":
+		return app.resume(args[1:])
+	case "projects":
+		return app.projects(args[1:])
+	case "pause":
+		return app.pause(args[1:])
 	case "dump":
 		return app.dump(args[1:])
 	case "capture":

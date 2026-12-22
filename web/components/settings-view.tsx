@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { send, useApi } from "@/lib/api"
+import { clock } from "@/lib/format"
 import type { Settings, Status } from "@/lib/types"
 
 export function SettingsView() {
@@ -23,10 +24,61 @@ export function SettingsView() {
         <Section title="Your data" className="mt-12">
           <p className="max-w-prose text-muted-foreground">Everything stays in one file on this computer. Orbit makes a copy every day and keeps the last seven, in a folder called backups next to it.</p>
           <p className="mt-2 font-mono text-sm break-all">{status.database}</p>
-          <Button variant="secondary" className="mt-4" asChild><a href="/api/v1/export" download>Download everything as JSON</a></Button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="secondary" asChild><a href="/api/v1/export" download>Download everything as JSON</a></Button>
+            <Button variant="secondary" asChild><a href="/api/v1/export.csv" download>Activity as CSV</a></Button>
+          </div>
+          <Wipe />
         </Section>
       )}
     </Page>
+  )
+}
+
+function Wipe() {
+  const [text, setText] = useState("")
+  async function wipe(e: React.FormEvent) {
+    e.preventDefault()
+    try {
+      await send("POST", "/wipe", { confirm: text.trim().toLowerCase() })
+      localStorage.clear()
+      setText("")
+      toast("Everything is deleted.")
+    } catch (err) {
+      toast.error((err as Error).message)
+    }
+  }
+  return (
+    <details className="mt-8">
+      <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">Delete everything</summary>
+      <p className="mt-3 max-w-prose">This deletes all projects, tasks, thoughts, activity, saved keys and backups on this computer. It can&apos;t be undone. Your Git repositories are not touched.</p>
+      <form onSubmit={wipe} className="mt-3 flex max-w-md gap-2">
+        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="delete everything" aria-label='Type "delete everything" to confirm' />
+        <Button type="submit" variant="destructive" disabled={text.trim().toLowerCase() !== "delete everything"}>Delete</Button>
+      </form>
+    </details>
+  )
+}
+
+function Tracking({ settings, save }: { settings: Settings; save: (body: Partial<Settings>, done?: string) => Promise<boolean> }) {
+  const paused = settings.paused_until !== null && new Date(settings.paused_until) > new Date()
+  const change = (method: "POST" | "DELETE", body?: object) => send(method, "/pause", body).catch((e: Error) => { toast.error(e.message) })
+  return (
+    <Section title="Tracking">
+      <div className="flex flex-wrap items-center gap-3">
+        {paused ? (
+          <><p>Paused until {clock(settings.paused_until!)}.</p><Button variant="secondary" onClick={() => void change("DELETE")}>Track again</Button></>
+        ) : (
+          <><Button variant="secondary" onClick={() => void change("POST", { minutes: 60 })}>Pause for an hour</Button><Button variant="ghost" onClick={() => void change("POST", { minutes: 720 })}>For 12 hours</Button></>
+        )}
+      </div>
+      <p className="mt-2 max-w-prose text-sm text-muted-foreground">It starts again by itself, so you can&apos;t forget it. App use during a pause is never read. Commits you make then still show up later, because Git keeps them.</p>
+      <label className="mt-5 flex items-center gap-3">
+        <Switch checked={settings.app_tracking} onCheckedChange={(app_tracking) => void save({ app_tracking })} /> Count time in apps, through ActivityWatch
+      </label>
+      <p className="mt-6 mb-3">Apps Orbit should never record</p>
+      <EditableList items={settings.excluded_apps} placeholder="org.keepassxc.KeePassXC" label="App" mono onChange={(excluded_apps) => save({ excluded_apps })} />
+    </Section>
   )
 }
 
@@ -58,12 +110,14 @@ function Form({ settings }: { settings: Settings }) {
         <div className="grid gap-5 sm:grid-cols-2">
           <NumberField id="limit" label="Active projects at once" hint="Fewer makes it easier to finish." value={settings.active_limit} min={1} max={10} onSave={(active_limit) => save({ active_limit })} />
           <NumberField id="practice" label="LeetCode problems a week" hint="A plan you can keep on a bad week." value={settings.practice_per_week} min={1} max={30} onSave={(practice_per_week) => save({ practice_per_week })} />
+          <NumberField id="keep" label="Days to keep raw activity" hint="0 keeps it for ever. Tasks and thoughts always stay." value={settings.keep_days} min={0} max={3650} onSave={(keep_days) => save({ keep_days })} />
           <NumberField id="quiet" label="Days until a project counts as quiet" value={settings.quiet_after_days} min={3} max={365} onSave={(quiet_after_days) => save({ quiet_after_days })} />
         </div>
         <label className="mt-5 flex items-center gap-3">
           <Switch checked={settings.practice} onCheckedChange={(practice) => void save({ practice })} /> Suggest LeetCode practice
         </label>
       </Section>
+      <Tracking settings={settings} save={save} />
       <Section title="Real breaks">
         <p className="mb-4 max-w-prose text-muted-foreground">Orbit offers one of these when nothing appeals, or after a long stretch of focus. Keep the ones that work for you.</p>
         <EditableList items={settings.breaks} placeholder="Play one song on the guitar" label="Break" onChange={(breaks) => save({ breaks })} />

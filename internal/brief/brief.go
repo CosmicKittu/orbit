@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"orbit/internal/core"
+	"orbit/internal/github"
 	"orbit/internal/practice"
 	"orbit/internal/recommend"
 )
@@ -33,6 +34,7 @@ type Store interface {
 	core.SettingsStore
 	core.FocusStore
 	core.PracticeStore
+	core.SearchStore
 }
 
 type Service struct {
@@ -40,6 +42,14 @@ type Service struct {
 	Loc      *time.Location
 	Clock    func() time.Time
 	Practice *practice.Service
+	GitHub   *github.Client // may be nil
+}
+
+func (s *Service) open() []github.Item {
+	if s.GitHub == nil {
+		return nil
+	}
+	return s.GitHub.Open()
 }
 
 func New(store Store, loc *time.Location) *Service {
@@ -93,6 +103,7 @@ type LeftOff struct {
 	Commits    []core.CommitInfo `json:"commits"`
 	Tasks      []core.Task       `json:"tasks"`
 	NextStep   string            `json:"next_step"` // what you wrote when you last stopped
+	Pages      []Page            `json:"pages"`     // read around then
 }
 
 type Counts struct {
@@ -101,6 +112,8 @@ type Counts struct {
 	Focus      int `json:"focus_minutes"`
 	Tasks      int `json:"tasks"`
 	Milestones int `json:"milestones"`
+	Coding     int `json:"coding_minutes"`   // time in editors and terminals, not proof of progress
+	Learning   int `json:"learning_minutes"` // time on learning pages, not proof of learning
 }
 
 type Moment struct {
@@ -116,6 +129,7 @@ type Reminder struct {
 	Text      string  `json:"text"`
 	Detail    string  `json:"detail"`
 	ProjectID *string `json:"project_id"`
+	URL       string  `json:"url,omitempty"`
 }
 
 // data is one consistent read of what both Home and Now need.
@@ -217,7 +231,9 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 		}
 	}
 	midnight := time.Date(d.now.Year(), d.now.Month(), d.now.Day(), 0, 0, 0, 0, s.Loc)
-	h.LeftOff = leftOff(d)
+	if h.LeftOff = leftOff(d); h.LeftOff != nil {
+		h.LeftOff.Pages = pagesBefore(events, *h.LeftOff.Project.LastActivityAt)
+	}
 	work := work{events, done, d.milestones, attempts, d.practice.Problems, d.sessions}
 	h.Focus, h.Energy = d.focus, d.energy
 	h.Practice = PracticeGlance{Enabled: d.practice.Enabled, Today: d.practice.Today, ThisWeek: d.practice.ThisWeek, PerWeek: d.practice.PerWeek, Next: d.practice.Next}
@@ -232,8 +248,8 @@ func (s *Service) Home(ctx context.Context) (Home, error) {
 	h.Today = work.count(midnight, d.now)
 	h.Week = work.count(midnight.AddDate(0, 0, -6), d.now)
 	h.Wins = wins(work, names, d.now, d.settings.QuietAfterDays)
-	h.Timeline = timeline(work, names, midnight)
-	h.Remember = remember(d, ideas)
+	h.Timeline = timeline(work, names, midnight, maxToday)
+	h.Remember = remember(d, ideas, s.open())
 	return h, nil
 }
 
@@ -306,11 +322,23 @@ func Minutes(f core.FocusSession, now time.Time) int {
 }
 
 func (w work) count(since, now time.Time) (c Counts) {
+	coding, learning := 0, 0
 	for _, e := range w.events {
-		if e.Kind == "commit" && !e.OccurredAt.Before(since) {
+		if e.OccurredAt.Before(since) {
+			continue
+		}
+		switch e.Kind {
+		case "commit":
 			c.Commits++
+		case "app_used":
+			if u := usageOf(e); u.Category == "coding" {
+				coding += u.Seconds
+			}
+		case "page_read":
+			learning += usageOf(e).Seconds
 		}
 	}
+	c.Coding, c.Learning = coding/60, learning/60
 	for _, t := range w.done {
 		if t.CompletedAt != nil && !t.CompletedAt.Before(since) {
 			c.Tasks++
@@ -346,7 +374,11 @@ func awayDays(w work, now time.Time) int {
 		}
 	}
 	for _, e := range w.events {
-		see(e.OccurredAt)
+		// Having a program open is not yet doing something, and calendar
+		// entries happen without anyone.
+		if e.Kind != "app_used" && e.Kind != "calendar" || e.ProjectID != nil {
+			see(e.OccurredAt)
+		}
 	}
 	for _, a := range w.attempts {
 		see(a.At)
@@ -431,6 +463,9 @@ func wins(w work, projects map[string]core.Project, now time.Time, quietDays int
 		if e.Kind == "commit" && e.OccurredAt.After(since) && fixCommit.MatchString(e.Title) {
 			out = append(out, Moment{e.OccurredAt, "fix", e.Title, e.ProjectName, e.ProjectID})
 		}
+		if e.Kind == "pr_merged" && e.OccurredAt.After(since) {
+			out = append(out, Moment{e.OccurredAt, "merge", e.Title, e.ProjectName, e.ProjectID})
+		}
 		if e.ProjectID == nil {
 			continue
 		}
@@ -441,7 +476,7 @@ func wins(w work, projects map[string]core.Project, now time.Time, quietDays int
 		}
 		newer[*e.ProjectID] = e.OccurredAt
 	}
-	rank := map[string]int{"milestone": 0, "return": 1, "problem": 2, "task": 2, "fix": 3}
+	rank := map[string]int{"milestone": 0, "return": 1, "problem": 2, "task": 2, "merge": 2, "fix": 3}
 	slices.SortStableFunc(out, func(a, b Moment) int {
 		return cmp.Or(cmp.Compare(rank[a.Kind], rank[b.Kind]), b.At.Compare(a.At))
 	})
@@ -450,7 +485,7 @@ func wins(w work, projects map[string]core.Project, now time.Time, quietDays int
 	return append([]Moment{}, out...)
 }
 
-func timeline(w work, projects map[string]core.Project, midnight time.Time) []Moment {
+func timeline(w work, projects map[string]core.Project, midnight time.Time, limit int) []Moment {
 	out := []Moment{}
 	type group struct {
 		index int
@@ -459,7 +494,7 @@ func timeline(w work, projects map[string]core.Project, midnight time.Time) []Mo
 	}
 	groups := map[string]*group{} // edits in one project and hour become one line
 	for _, e := range w.events {
-		if e.OccurredAt.Before(midnight) {
+		if e.OccurredAt.Before(midnight) || e.Kind == "app_used" || e.Kind == "calendar" {
 			continue
 		}
 		if e.Kind != "file_changed" {
@@ -515,12 +550,12 @@ func timeline(w work, projects map[string]core.Project, midnight time.Time) []Mo
 		}
 	}
 	slices.SortStableFunc(out, func(a, b Moment) int { return b.At.Compare(a.At) })
-	return out[:min(maxToday, len(out))]
+	return out[:min(limit, len(out))]
 }
 
 // remember lists a few things that are easy to lose track of, most pressing
 // first. What is already recommended above is left out.
-func remember(d data, ideas []core.Idea) []Reminder {
+func remember(d data, ideas []core.Idea, open []github.Item) []Reminder {
 	out := []Reminder{}
 	recommended := ""
 	if d.pick != nil {
@@ -531,7 +566,7 @@ func remember(d data, ideas []core.Idea) []Reminder {
 			continue
 		}
 		if days, ok := recommend.DaysUntil(*t.DueOn, d.now); ok && days <= 7 {
-			out = append(out, Reminder{"deadline", t.Title, dueText(days), t.ProjectID})
+			out = append(out, Reminder{"deadline", t.Title, dueText(days), t.ProjectID, ""})
 		}
 	}
 	projects := map[string]core.Project{}
@@ -547,7 +582,7 @@ func remember(d data, ideas []core.Idea) []Reminder {
 		}
 		if days := int(d.now.Sub(since).Hours() / 24); days >= d.settings.QuietAfterDays {
 			quiet++
-			out = append(out, Reminder{"quiet", p.Name, fmt.Sprintf("quiet for %d days", days), &p.ID})
+			out = append(out, Reminder{"quiet", p.Name, fmt.Sprintf("quiet for %d days", days), &p.ID, ""})
 		}
 	}
 	var unpushed, uncommitted bool
@@ -559,12 +594,18 @@ func remember(d data, ideas []core.Idea) []Reminder {
 		p := projects[*r.ProjectID]
 		if !unpushed && r.Snapshot.Ahead > 0 && days >= 2 {
 			unpushed = true
-			out = append(out, Reminder{"unpushed", p.Name, countText(r.Snapshot.Ahead, "commit") + " not pushed yet", r.ProjectID})
+			out = append(out, Reminder{"unpushed", p.Name, countText(r.Snapshot.Ahead, "commit") + " not pushed yet", r.ProjectID, ""})
 		}
 		// Active projects with changes are already offered as an action.
 		if !uncommitted && p.State == core.Noticed && days >= d.settings.QuietAfterDays && hasTrackedChange(r) {
 			uncommitted = true
-			out = append(out, Reminder{"uncommitted", p.Name, fmt.Sprintf("changes left uncommitted %d days ago", days), r.ProjectID})
+			out = append(out, Reminder{"uncommitted", p.Name, fmt.Sprintf("changes left uncommitted %d days ago", days), r.ProjectID, ""})
+		}
+	}
+	for _, i := range open { // the longest waiting pull request comes last
+		if days := int(d.now.Sub(i.UpdatedAt).Hours() / 24); i.Kind == "pull" && days >= 3 {
+			out = append(out, Reminder{"github", i.Title, fmt.Sprintf("open pull request in %s, no news for %d days", i.Repo, days), nil, i.URL})
+			break
 		}
 	}
 	// One parked idea resurfaces each week, in turn.
@@ -577,7 +618,7 @@ func remember(d data, ideas []core.Idea) []Reminder {
 	if len(old) > 0 {
 		_, week := d.now.ISOWeek()
 		i := old[week%len(old)]
-		out = append(out, Reminder{"idea", i.Title, "an idea from " + i.CreatedAt.In(d.now.Location()).Format("2 January"), i.ProjectID})
+		out = append(out, Reminder{"idea", i.Title, "an idea from " + i.CreatedAt.In(d.now.Location()).Format("2 January"), i.ProjectID, ""})
 	}
 	return out[:min(maxRemember, len(out))]
 }

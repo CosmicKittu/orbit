@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { CircleDotIcon, CodeXmlIcon, FolderGit2Icon, HouseIcon, LightbulbIcon, ListChecksIcon, MoreHorizontalIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
+import { CircleDotIcon, CodeXmlIcon, HistoryIcon, FolderGit2Icon, HouseIcon, LightbulbIcon, ListChecksIcon, PauseIcon, MoreHorizontalIcon, PlugIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { ActivateProvider } from "@/components/activate"
@@ -25,6 +25,7 @@ const main = [
   { href: "/tasks/", label: "Tasks", icon: ListChecksIcon, hotkey: "t" },
   { href: "/ideas/", label: "Ideas", icon: LightbulbIcon, hotkey: "i" },
   { href: "/practice/", label: "LeetCode", icon: CodeXmlIcon, hotkey: "l" },
+  { href: "/timeline/", label: "Timeline", icon: HistoryIcon, hotkey: "y" },
 ]
 const more = [
   { href: "/integrations/", label: "Integrations", icon: PlugIcon, hotkey: "n" },
@@ -224,6 +225,13 @@ function Palette({ open, onOpenChange, onCapture }: { open: boolean; onOpenChang
             })}
           >
             <FolderGit2Icon /> Check my repositories now
+          </CommandItem>
+          <CommandItem
+            onSelect={run(() => {
+              toast.promise(send("POST", "/pause", { minutes: 60 }), { loading: "Pausing", success: "Tracking rests for an hour. Settings can end it sooner.", error: (e) => (e as Error).message })
+            })}
+          >
+            <PauseIcon /> Pause tracking for an hour
           </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Pages">

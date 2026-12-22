@@ -17,7 +17,11 @@ type Store interface {
 	SettingsStore
 	FocusStore
 	PracticeStore
+	SearchStore
+	StateStore
 	Backup(ctx context.Context, path string) error
+	// Wipe deletes everything.
+	Wipe(ctx context.Context) error
 	Size(ctx context.Context) (int64, error)
 	Close() error
 }
@@ -93,6 +97,19 @@ type SettingsStore interface {
 	// Energy returns nil when nothing was chosen recently.
 	Energy(ctx context.Context) (*Energy, error)
 	SetEnergy(ctx context.Context, level string) error
+}
+
+type SearchStore interface {
+	Search(ctx context.Context, q Query) ([]Hit, error)
+	// Prune deletes raw activity older than the given time.
+	Prune(ctx context.Context, before time.Time) (int64, error)
+	DeleteActivity(ctx context.Context, source string) (int64, error)
+}
+
+// StateStore keeps small values for collectors, such as how far they got.
+type StateStore interface {
+	State(ctx context.Context, key string) (string, error)
+	SetState(ctx context.Context, key, value string) error
 }
 
 type FocusStore interface {

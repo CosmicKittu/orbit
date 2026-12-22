@@ -17,11 +17,15 @@ import (
 	"strings"
 	"time"
 
+	"orbit/internal/activitywatch"
 	"orbit/internal/brief"
 	"orbit/internal/capture"
 	"orbit/internal/core"
+	"orbit/internal/github"
 	"orbit/internal/gitwatch"
+	"orbit/internal/opener"
 	"orbit/internal/schedule"
+	"orbit/internal/secret"
 
 	"github.com/google/uuid"
 )
@@ -38,6 +42,11 @@ type API struct {
 	Version   string
 	StartedAt time.Time
 	Database  string
+
+	Apps          *activitywatch.Client
+	GitHub        *github.Client
+	Keys          *secret.File
+	RemoveBackups func() error
 }
 
 type handler func(w http.ResponseWriter, r *http.Request) (any, error)
@@ -87,6 +96,7 @@ func (a *API) Handler(site http.Handler) http.Handler {
 	route("POST /api/v1/scan", a.scan)
 
 	a.focusRoutes(route)
+	a.trackRoutes(route)
 
 	route("GET /api/v1/settings", func(_ http.ResponseWriter, r *http.Request) (any, error) { return a.Store.Settings(r.Context()) })
 	route("PATCH /api/v1/settings", a.patchSettings)
@@ -146,6 +156,7 @@ func (a *API) wrap(h handler) http.HandlerFunc {
 		v, err := h(w, r)
 		var invalid core.InvalidError
 		switch {
+		case err == nil && v == (written{}):
 		case err == nil && v == nil:
 			w.WriteHeader(http.StatusNoContent)
 		case err == nil:
@@ -218,7 +229,9 @@ func (a *API) status(_ http.ResponseWriter, r *http.Request) (any, error) {
 	}
 	return map[string]any{
 		"version": a.Version, "started_at": a.StartedAt, "database": a.Database, "database_bytes": size,
-		"integrations": map[string]any{"git": a.Watcher.Status(), "leetcode": a.Brief.Practice.Client.Status()}, "jobs": a.Scheduler.Statuses(),
+		"integrations": map[string]any{"git": a.Watcher.Status(), "leetcode": a.Brief.Practice.Client.Status(),
+			"activitywatch": a.Apps.Status(), "github": a.GitHub.Status()},
+		"keys": a.hasKeys(), "editors": opener.Editors(), "jobs": a.Scheduler.Statuses(),
 	}, nil
 }
 
@@ -453,8 +466,49 @@ func (a *API) patchSettings(_ http.ResponseWriter, r *http.Request) (any, error)
 			}
 		}
 	}
+	if in.AppTracking != nil {
+		if *in.AppTracking && !set.AppTracking {
+			if err := a.Apps.Forget(r.Context()); err != nil { // the time it was off stays unknown
+				return nil, err
+			}
+		}
+		set.AppTracking = *in.AppTracking
+	}
+	if in.ExcludedApps != nil {
+		set.ExcludedApps = []string{}
+		for _, x := range *in.ExcludedApps {
+			if x = strings.TrimSpace(x); x != "" && len(x) <= 200 {
+				set.ExcludedApps = append(set.ExcludedApps, x)
+			}
+		}
+	}
+	if in.GitHubUsername != nil {
+		name := strings.Trim(strings.TrimSpace(*in.GitHubUsername), "@/")
+		if _, after, ok := strings.Cut(name, "github.com/"); ok {
+			name = after
+		}
+		if strings.ContainsAny(name, "/ ?#") || len(name) > 60 {
+			return nil, core.InvalidError("Write your GitHub username, or paste the link to your profile.")
+		}
+		set.GitHubUsername = name
+	}
+	if in.KeepDays != nil {
+		if *in.KeepDays != 0 && (*in.KeepDays < 30 || *in.KeepDays > 3650) {
+			return nil, core.InvalidError("Keep activity for 30 to 3650 days, or 0 for ever.")
+		}
+		set.KeepDays = *in.KeepDays
+	}
+	if in.Editor != nil {
+		if *in.Editor != "" && !slices.ContainsFunc(opener.Editors(), func(e opener.Editor) bool { return e.Command == *in.Editor }) {
+			return nil, core.InvalidError("Orbit doesn't know that editor, or it isn't installed.")
+		}
+		set.Editor = *in.Editor
+	}
 	if err := a.Store.SaveSettings(r.Context(), set); err != nil {
 		return nil, err
+	}
+	if in.GitHubUsername != nil {
+		a.Scheduler.Trigger(GitHubJob)
 	}
 	if in.LeetCodeUsername != nil || in.Practice != nil {
 		a.Scheduler.Trigger(PracticeJob)

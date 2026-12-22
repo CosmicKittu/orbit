@@ -13,10 +13,14 @@ export function sandbox(port: number): Sandbox {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "orbit-sample-"))
   const url = `http://127.0.0.1:${port}`
   const env: NodeJS.ProcessEnv = {
-    PATH: process.env.PATH, HOME: home, TZ: "Asia/Kolkata", NODE_ENV: "test",
+    PATH: path.join(home, "bin") + ":" + process.env.PATH, HOME: home, TZ: "Asia/Kolkata", NODE_ENV: "test",
     ORBIT_LISTEN: `127.0.0.1:${port}`, ORBIT_DATA_DIR: path.join(home, "data"), GIT_CONFIG_NOSYSTEM: "1",
+    ORBIT_ACTIVITYWATCH: `http://127.0.0.1:${port + 100}`, // nothing listens there unless a test starts it
   }
   fs.writeFileSync(path.join(home, ".gitconfig"), "[user]\n\temail = sample@example.com\n\tname = Sample Person\n[init]\n\tdefaultBranch = main\n")
+  // Stands in for an editor: it only writes down which folder it was given.
+  fs.mkdirSync(path.join(home, "bin"))
+  fs.writeFileSync(path.join(home, "bin", "code"), '#!/bin/sh\necho "$1" > "$HOME/opened"\n', { mode: 0o755 })
   let child: ChildProcess | null = null
 
   return {

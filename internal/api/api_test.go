@@ -11,9 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"orbit/internal/activitywatch"
 	"orbit/internal/brief"
+	"orbit/internal/github"
 	"orbit/internal/gitwatch"
 	"orbit/internal/schedule"
+	"orbit/internal/secret"
 	"orbit/internal/store/sqlite"
 )
 
@@ -31,7 +34,11 @@ func start(t *testing.T) *server {
 	}
 	t.Cleanup(func() { store.Close() })
 	log := slog.New(slog.DiscardHandler)
-	a := &API{Store: store, Brief: brief.New(store, time.UTC), Watcher: gitwatch.New(store, log), Scheduler: schedule.New(log), Log: log, Version: "test"}
+	keys := &secret.File{Path: filepath.Join(t.TempDir(), "keys.json")}
+	apps := activitywatch.New(store, time.UTC)
+	apps.URL = "http://127.0.0.1:1"
+	a := &API{Apps: apps, GitHub: github.New(store, func() string { return keys.Get("github") }), Keys: keys, RemoveBackups: func() error { return nil },
+		Store: store, Brief: brief.New(store, time.UTC), Watcher: gitwatch.New(store, log), Scheduler: schedule.New(log), Log: log, Version: "test"}
 	return &server{t, a.Handler(http.NotFoundHandler())}
 }
 
@@ -217,4 +224,47 @@ func TestPracticeByHand(t *testing.T) {
 	}
 	s.call(200, "PUT", "/energy", `{"level":"low"}`)
 	s.call(400, "PUT", "/energy", `{"level":"zero"}`)
+}
+
+func TestTimelineSearchPauseAndWipe(t *testing.T) {
+	s := start(t)
+	p := s.call(200, "POST", "/projects", `{"name":"Tiny shell"}`)["id"].(string)
+	id := s.call(200, "POST", "/tasks", `{"title":"Handle pipes","project_id":"`+p+`"}`)["id"].(string)
+	s.call(200, "PATCH", "/tasks/"+id, `{"status":"done"}`)
+	day := s.call(200, "GET", "/timeline", "")
+	if m := day["moments"].([]any); len(m) != 1 || day["counts"].(map[string]any)["tasks"] != 1.0 {
+		t.Errorf("day: %v", day)
+	}
+	s.call(400, "GET", "/timeline?date=yesterday", "")
+	if hits := s.call(200, "GET", "/search?q=pipe&kind=task", "")["list"].([]any); len(hits) != 1 {
+		t.Errorf("hits: %v", hits)
+	}
+	s.call(400, "POST", "/projects/"+p+"/open", `{}`) // no folder
+
+	if v := s.call(200, "POST", "/pause", `{"minutes":30}`)["paused_until"]; v == nil {
+		t.Error("not paused")
+	}
+	if v := s.call(200, "DELETE", "/pause", ""); v["paused_until"] != nil {
+		t.Error("still paused")
+	}
+	if v := s.call(200, "PUT", "/keys/github", `{"value":"sample-secret"}`); v["github"] != true {
+		t.Errorf("keys: %v", v)
+	}
+	for _, path := range []string{"/status", "/export", "/settings", "/export.csv"} {
+		if b := s.raw("GET", "/api/v1"+path, "", nil).Body.String(); strings.Contains(b, "sample-secret") {
+			t.Errorf("%s gives the key away", path)
+		}
+	}
+	s.call(404, "PUT", "/keys/other", `{"value":"x"}`)
+	s.call(400, "POST", "/wipe", `{"confirm":"yes"}`)
+	s.call(204, "POST", "/wipe", `{"confirm":"delete everything"}`)
+	if v := s.call(200, "GET", "/status", ""); v["keys"].(map[string]any)["github"] != false {
+		t.Error("the key survived")
+	}
+	if hits := s.call(200, "GET", "/search?q=pipe", "")["list"].([]any); len(hits) != 0 {
+		t.Error("search still finds deleted things")
+	}
+	if list := s.call(200, "GET", "/projects", "")["list"].([]any); len(list) != 0 {
+		t.Error("projects survived")
+	}
 }

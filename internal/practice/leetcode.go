@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"orbit/internal/core"
+	"orbit/internal/source"
 )
 
 // LeetCode reads a public profile through LeetCode's own website interface.
@@ -23,34 +23,11 @@ type LeetCode struct {
 	URL  string
 	HTTP *http.Client
 
-	mu     sync.Mutex
-	status SyncStatus
-}
-
-type SyncStatus struct {
-	Enabled    bool       `json:"enabled"`
-	OK         bool       `json:"ok"`
-	Message    string     `json:"message"`
-	LastSyncAt *time.Time `json:"last_sync_at"`
+	source.Tracker
 }
 
 func NewLeetCode() *LeetCode {
 	return &LeetCode{URL: "https://leetcode.com/graphql", HTTP: &http.Client{Timeout: 15 * time.Second}}
-}
-
-func (c *LeetCode) Status() SyncStatus {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.status
-}
-
-func (c *LeetCode) set(s SyncStatus) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if s.LastSyncAt == nil {
-		s.LastSyncAt = c.status.LastSyncAt
-	}
-	c.status = s
 }
 
 var errNoUser = errors.New("LeetCode has no public profile with that name")
@@ -150,13 +127,13 @@ func (s *Service) Sync(ctx context.Context) error {
 		return err
 	}
 	if set.LeetCodeUsername == "" || !set.Practice {
-		s.Client.set(SyncStatus{Message: "Add your LeetCode username to bring in solved problems."})
+		s.Client.Off("Add your LeetCode username to bring in solved problems.")
 		return nil
 	}
 	recent, err := s.Client.recent(ctx, set.LeetCodeUsername)
 	if err != nil {
 		if ctx.Err() == nil {
-			s.Client.set(SyncStatus{Enabled: true, Message: err.Error() + ". You can still add problems by hand."})
+			s.Client.Problem(err.Error() + ". You can still add problems by hand.")
 		}
 		return nil // expected now and then, so not a job failure
 	}
@@ -171,8 +148,7 @@ func (s *Service) Sync(ctx context.Context) error {
 			return err
 		}
 	}
-	now := s.Clock().UTC()
-	s.Client.set(SyncStatus{Enabled: true, OK: true, LastSyncAt: &now})
+	s.Client.Good(s.Clock(), "")
 	return nil
 }
 

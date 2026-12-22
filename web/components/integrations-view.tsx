@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { send, useApi } from "@/lib/api"
 import { ago, plural } from "@/lib/format"
-import type { Repository, Settings, Status } from "@/lib/types"
+import type { Health, Repository, Settings, Status } from "@/lib/types"
 
 export function IntegrationsView() {
   const { data, error } = useApi<Status>("/status", 15_000)
@@ -19,7 +19,7 @@ export function IntegrationsView() {
     <Page title="Integrations" intro="Where Orbit learns about your work, and whether it's getting through." narrow>
       <LoadError error={error} />
       {!data && !error && <Skeleton className="h-40" />}
-      {data && <div className="space-y-14"><Git git={data.integrations.git} /><LeetCode status={data.integrations.leetcode} /></div>}
+      {data && <div className="space-y-14"><Git git={data.integrations.git} /><Apps status={data.integrations.activitywatch} /><LeetCode status={data.integrations.leetcode} /><GitHub status={data.integrations.github} hasKey={data.keys.github} /></div>}
       {problems.length > 0 && (
         <Section title="Background problems" className="mt-12">
           <ul className="space-y-3">{problems.map((j) => <li key={j.name}><span className="font-medium">{j.name}</span><p className="text-sm break-words text-destructive">{j.last_error.split("\n")[0]}</p></li>)}</ul>
@@ -59,6 +59,74 @@ function Git({ git }: { git: Status["integrations"]["git"] }) {
         <ul className="mt-6 divide-y border-y">{(all ? list : list.slice(0, 8)).map((r) => <RepoRow key={r.id} repo={r} />)}</ul>
       )}
       {list.length > 8 && !all && <Button variant="ghost" className="mt-2 text-muted-foreground" onClick={() => setAll(true)}>Show {list.length - 8} more</Button>}
+    </Section>
+  )
+}
+
+function Apps({ status }: { status: Health }) {
+  const [busy, setBusy] = useState(false)
+  async function sync() {
+    setBusy(true)
+    await send<Health>("POST", "/sync/activitywatch").then((s) => { if (s.ok) toast("Up to date.") }, (e: Error) => { toast.error(e.message) })
+    setBusy(false)
+  }
+  return (
+    <Section title="Apps, through ActivityWatch" aside={status.last_sync_at && `Checked ${ago(status.last_sync_at)}`}>
+      <StatusLine ok={status.ok} enabled={status.enabled}>{status.message || (status.ok ? "Counting time in your apps, only while you're at the computer." : "Looking for ActivityWatch.")}</StatusLine>
+      <Button variant="secondary" className="mt-4" onClick={() => void sync()} disabled={busy}><RefreshCwIcon className={busy ? "animate-spin" : ""} /> Check now</Button>
+      <p className="mt-3 max-w-prose text-sm text-muted-foreground">Orbit keeps the name of the app and the project. Window titles are only read to recognise the project, and are never stored. Private browser windows are skipped.</p>
+    </Section>
+  )
+}
+
+/** A field for a key that can be saved or removed, but never shown again. */
+export function KeyField({ name, label, saved, placeholder }: { name: string; label: string; saved: boolean; placeholder: string }) {
+  const [value, setValue] = useState("")
+  async function store(v: string) {
+    try {
+      await send("PUT", `/keys/${name}`, { value: v })
+      setValue("")
+      toast(v ? "Saved on this computer." : "Removed.")
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  if (saved) return <p className="flex items-center gap-3">{label} is saved. <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => void store("")}>Remove</Button></p>
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void store(value) }} className="flex max-w-md gap-2">
+      <Input type="password" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder={placeholder} aria-label={label} />
+      <Button type="submit" variant="secondary" disabled={!value.trim()}>Save</Button>
+    </form>
+  )
+}
+
+function GitHub({ status, hasKey }: { status: Health; hasKey: boolean }) {
+  const { data: settings } = useApi<Settings>("/settings")
+  const [name, setName] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      if (name !== null) await send("PATCH", "/settings", { github_username: name })
+      const s = await send<Health>("POST", "/sync/github")
+      if (s.ok) toast("GitHub is up to date.")
+      setName(null)
+    } catch (err) {
+      toast.error((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Section title="GitHub" aside={status.last_sync_at && `Checked ${ago(status.last_sync_at)}`}>
+      <StatusLine ok={status.ok} enabled={status.enabled}>{status.message || (status.enabled ? "Bringing in pull requests, reviews and issues." : "Not connected.")}</StatusLine>
+      <form onSubmit={save} className="mt-4 mb-3 flex max-w-md gap-2">
+        <Input value={name ?? settings?.github_username ?? ""} onChange={(e) => setName(e.target.value)} placeholder="Your GitHub username" aria-label="Your GitHub username" />
+        <Button type="submit" variant="secondary" disabled={busy || !(name ?? settings?.github_username)}>{name !== null ? "Save" : "Check now"}</Button>
+      </form>
+      <KeyField name="github" label="Your GitHub token" saved={hasKey} placeholder="Token, only for private repositories" />
+      <p className="mt-3 max-w-prose text-sm text-muted-foreground">A token is optional. Give it read-only access. Orbit never writes to GitHub, and your commits already come from the folders on this computer.</p>
     </Section>
   )
 }

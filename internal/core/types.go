@@ -251,11 +251,23 @@ type Settings struct {
 	PracticePerWeek  int      `json:"practice_per_week"` // enough is enough after this many
 	LeetCodeUsername string   `json:"leetcode_username"`
 	Breaks           []string `json:"breaks"` // things that restore more than scrolling does
+
+	AppTracking    bool     `json:"app_tracking"`  // read ActivityWatch when it is running
+	ExcludedApps   []string `json:"excluded_apps"` // never recorded
+	GitHubUsername string   `json:"github_username"`
+	KeepDays       int      `json:"keep_days"` // raw activity older than this is deleted; 0 keeps everything
+	Editor         string   `json:"editor"`    // what Resume opens; empty picks one
+
+	PausedUntil *time.Time `json:"paused_until"` // tracking rests until then
+}
+
+func (s Settings) Paused(now time.Time) bool {
+	return s.PausedUntil != nil && now.Before(*s.PausedUntil)
 }
 
 func DefaultSettings() Settings {
 	return Settings{ScanRoots: []string{}, GitTracking: true, GitEmails: []string{}, ActiveLimit: 3, QuietAfterDays: 14,
-		Practice: true, PracticePerWeek: 3,
+		Practice: true, PracticePerWeek: 3, AppTracking: true, ExcludedApps: []string{},
 		Breaks: []string{"Walk around for five minutes", "Make tea", "Stretch your neck and shoulders", "Listen to one song, eyes closed",
 			"Look out of a window", "Doodle something", "Drink a glass of water", "Look up one small science question"}}
 }
@@ -271,6 +283,33 @@ type SettingsPatch struct {
 	PracticePerWeek  *int      `json:"practice_per_week"`
 	LeetCodeUsername *string   `json:"leetcode_username"`
 	Breaks           *[]string `json:"breaks"`
+
+	AppTracking    *bool     `json:"app_tracking"`
+	ExcludedApps   *[]string `json:"excluded_apps"`
+	GitHubUsername *string   `json:"github_username"`
+	KeepDays       *int      `json:"keep_days"`
+	Editor         *string   `json:"editor"`
+}
+
+// Query narrows a search. Zero values match everything.
+type Query struct {
+	Text      string
+	Any       bool // match any word instead of all of them
+	Kinds     []string
+	ProjectID string
+	From, To  time.Time
+	Limit     int
+}
+
+// Hit is one record a search found.
+type Hit struct {
+	Kind        string    `json:"kind"`
+	Ref         string    `json:"ref"`
+	At          time.Time `json:"at"`
+	ProjectID   *string   `json:"project_id"`
+	ProjectName string    `json:"project_name"`
+	Title       string    `json:"title"`
+	Body        string    `json:"body"`
 }
 
 // Energy is how the user feels right now. It fades by itself.

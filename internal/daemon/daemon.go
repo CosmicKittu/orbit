@@ -15,12 +15,15 @@ import (
 	"syscall"
 	"time"
 
+	"orbit/internal/activitywatch"
 	"orbit/internal/api"
 	"orbit/internal/brief"
 	"orbit/internal/capture"
 	"orbit/internal/config"
+	"orbit/internal/github"
 	"orbit/internal/gitwatch"
 	"orbit/internal/schedule"
+	"orbit/internal/secret"
 	"orbit/internal/store/sqlite"
 	"orbit/internal/webui"
 )
@@ -32,6 +35,9 @@ const (
 	keepBackups = 7
 
 	practiceEvery = 2 * time.Hour
+	appsEvery     = 5 * time.Minute
+	githubEvery   = 15 * time.Minute
+	pruneEvery    = 12 * time.Hour
 )
 
 // Run serves until ctx ends, then finishes open requests and jobs.
@@ -74,7 +80,24 @@ func Run(ctx context.Context, cfg config.Config, version string, log *slog.Logge
 	briefing := brief.New(store, time.Local)
 	sched.Add(schedule.Job{Name: api.PracticeJob, Every: practiceEvery, Run: briefing.Practice.Sync})
 
-	a := &api.API{Store: store, Brief: briefing, Watcher: watcher, Scheduler: sched, Log: log,
+	apps := activitywatch.New(store, time.Local)
+	apps.URL = strings.TrimSuffix(cfg.ActivityWatch, "/")
+	sched.Add(schedule.Job{Name: api.AppsJob, Every: appsEvery, Run: apps.Sync})
+	keys := &secret.File{Path: cfg.Secrets()}
+	gh := github.New(store, func() string { return keys.Get("github") })
+	briefing.GitHub = gh
+	sched.Add(schedule.Job{Name: api.GitHubJob, Every: githubEvery, Run: gh.Sync})
+	sched.Add(schedule.Job{Name: "forget old activity", Every: pruneEvery, Run: func(ctx context.Context) error {
+		set, err := store.Settings(ctx)
+		if err != nil || set.KeepDays == 0 {
+			return err
+		}
+		_, err = store.Prune(ctx, time.Now().AddDate(0, 0, -set.KeepDays))
+		return err
+	}})
+
+	a := &api.API{Apps: apps, GitHub: gh, Keys: keys, RemoveBackups: func() error { return removeBackups(cfg) },
+		Store: store, Brief: briefing, Watcher: watcher, Scheduler: sched, Log: log,
 		Version: version, StartedAt: time.Now().UTC(), Database: cfg.Database()}
 	server := &http.Server{
 		Handler:           a.Handler(webui.Handler()),
@@ -120,6 +143,21 @@ func lock(path string) (func(), error) {
 		return nil, errors.New("Orbit is already running with this data folder")
 	}
 	return func() { f.Close() }, nil
+}
+
+// removeBackups deletes every copy of the database that Orbit made, and
+// thoughts that are still waiting to be imported.
+func removeBackups(cfg config.Config) error {
+	old, err := filepath.Glob(cfg.Database() + ".before-v*")
+	if err != nil {
+		return err
+	}
+	for _, p := range old {
+		if err := os.Remove(p); err != nil {
+			return err
+		}
+	}
+	return errors.Join(os.RemoveAll(cfg.Backups()), os.RemoveAll(cfg.Spool()))
 }
 
 // backup keeps one copy per day for the last week.

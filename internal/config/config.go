@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 
@@ -18,11 +19,15 @@ type Config struct {
 	Listen   string     `toml:"listen"`
 	DataDir  string     `toml:"data_dir"`
 	LogLevel slog.Level `toml:"log_level"`
+
+	// Where ActivityWatch listens. Only needed when its port was changed.
+	ActivityWatch string `toml:"activitywatch"`
 }
 
 func (c Config) Database() string { return filepath.Join(c.DataDir, "orbit.db") }
 func (c Config) Spool() string    { return filepath.Join(c.DataDir, "spool") }
 func (c Config) Backups() string  { return filepath.Join(c.DataDir, "backups") }
+func (c Config) Secrets() string  { return filepath.Join(c.DataDir, "keys.json") }
 func (c Config) URL() string      { return "http://" + c.Listen }
 
 // Path is where the config file is looked for.
@@ -36,7 +41,7 @@ func Path() (string, error) {
 
 // Load merges defaults, the optional file, and ORBIT_LISTEN / ORBIT_DATA_DIR.
 func Load() (Config, error) {
-	c := Config{Listen: "127.0.0.1:4747"}
+	c := Config{Listen: "127.0.0.1:4747", ActivityWatch: "http://127.0.0.1:5600"}
 	path, err := Path()
 	if err != nil {
 		return c, err
@@ -53,6 +58,12 @@ func Load() (Config, error) {
 	}
 	if v := os.Getenv("ORBIT_DATA_DIR"); v != "" {
 		c.DataDir = v
+	}
+	if v := os.Getenv("ORBIT_ACTIVITYWATCH"); v != "" {
+		c.ActivityWatch = v
+	}
+	if u, err := url.Parse(c.ActivityWatch); err != nil || u.Scheme != "http" || !local(u.Hostname()) {
+		return c, fmt.Errorf("activitywatch must be a local address such as http://127.0.0.1:5600, not %q", c.ActivityWatch)
 	}
 	if c.DataDir == "" {
 		base := os.Getenv("XDG_DATA_HOME")
@@ -73,8 +84,13 @@ func Load() (Config, error) {
 		return c, fmt.Errorf("listen must look like 127.0.0.1:4747: %w", err)
 	}
 	// The API has no login, so it may only be reachable from this computer.
-	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+	if !local(host) {
 		return c, fmt.Errorf("listen must be a local address such as 127.0.0.1, not %q", host)
 	}
 	return c, nil
+}
+
+func local(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || ip != nil && ip.IsLoopback()
 }

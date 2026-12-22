@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { CheckIcon, CodeXmlIcon, FlagIcon, GitCommitHorizontalIcon, PencilIcon, TimerIcon, Undo2Icon, WrenchIcon } from "lucide-react"
+import { toast } from "sonner"
+import { BookOpenIcon, CheckIcon, CodeXmlIcon, FlagIcon, GitCommitHorizontalIcon, GitMergeIcon, GitPullRequestIcon, PencilIcon, PlayIcon, TimerIcon, Undo2Icon, WrenchIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { CaptureBox } from "@/components/capture"
@@ -12,9 +13,9 @@ import { Now } from "@/components/now"
 import { describe, OrbitRing } from "@/components/orbit-ring"
 import { LoadError, Section, Skeleton } from "@/components/page"
 import { PracticeLine } from "@/components/practice-line"
-import { isUnreachable, useApi } from "@/lib/api"
-import { ago, clock, plural } from "@/lib/format"
-import type { Counts, Home, Moment, Project, Reminder } from "@/lib/types"
+import { isUnreachable, send, useApi } from "@/lib/api"
+import { ago, clock, duration, plural } from "@/lib/format"
+import type { Counts, Home, Moment, Project, Reminder, Settings, Status } from "@/lib/types"
 
 const LAST = "orbit.last-home"
 
@@ -141,7 +142,7 @@ function LeftOff({ data }: { data: Home["left_off"] }) {
       </Section>
     )
   }
-  const { project, repository: repo, files, commits, tasks } = data
+  const { project, repository: repo, files, commits, tasks, pages } = data
   const changed = repo?.snapshot.changed_count ?? 0
   return (
     <Section title="Where you left off">
@@ -177,9 +178,25 @@ function LeftOff({ data }: { data: Home["left_off"] }) {
             {tasks.map((t) => <dd key={t.id} className="leading-7">{t.title}</dd>)}
           </div>
         )}
+        {pages.length > 0 && (
+          <div>
+            <dt className="mb-1 text-sm text-muted-foreground">You were reading</dt>
+            {pages.map((p) => <dd key={p.url} className="truncate leading-7"><a href={p.url} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline">{p.title}</a></dd>)}
+          </div>
+        )}
       </dl>
+      {repo && !repo.missing_since && <ResumeButton project={project.id} />}
     </Section>
   )
+}
+
+export function ResumeButton({ project }: { project: string }) {
+  const { data: status } = useApi<Status>("/status")
+  const { data: settings } = useApi<Settings>("/settings")
+  const editor = status?.editors.find((e) => e.command === settings?.editor) ?? status?.editors[0]
+  if (!editor) return null
+  const open = () => send<{ name: string }>("POST", `/projects/${project}/open`).then((e) => { toast(`Opening it in ${e.name}.`) }, (e: Error) => { toast.error(e.message) })
+  return <Button variant="secondary" className="mt-6" onClick={() => void open()}><PlayIcon /> Resume in {editor.name.split(",")[0]}</Button>
 }
 
 function Remember({ items }: { items: Reminder[] }) {
@@ -190,10 +207,10 @@ function Remember({ items }: { items: Reminder[] }) {
       ) : (
         <ul className="space-y-3.5">
           {items.map((r, i) => {
-            const href = r.kind === "idea" ? "/ideas/" : r.project_id ? `/project/?id=${r.project_id}` : "/tasks/"
+            const href = r.url ? r.url : r.kind === "idea" ? "/ideas/" : r.project_id ? `/project/?id=${r.project_id}` : "/tasks/"
             return (
               <li key={i}>
-                <Link href={href} className="group block">
+                <Link href={href} target={r.url ? "_blank" : undefined} rel={r.url ? "noreferrer" : undefined} className="group block">
                   <span className="underline-offset-4 group-hover:underline">{r.text}</span>
                   <span className={`block text-sm ${r.kind === "deadline" ? "text-time" : "text-muted-foreground"}`}>{r.detail}</span>
                 </Link>
@@ -215,9 +232,14 @@ export const momentIcon: Record<string, typeof CheckIcon> = {
   return: Undo2Icon,
   problem: CodeXmlIcon,
   focus: TimerIcon,
+  merge: GitMergeIcon,
+  pr_merged: GitMergeIcon,
+  pr_opened: GitPullRequestIcon,
+  pr_reviewed: GitPullRequestIcon,
+  page_read: BookOpenIcon,
 }
 
-function MomentRow({ m, when }: { m: Moment; when: string }) {
+export function MomentRow({ m, when }: { m: Moment; when: string }) {
   const Icon = momentIcon[m.kind] ?? CheckIcon
   return (
     <li className="flex gap-3">
@@ -230,13 +252,15 @@ function MomentRow({ m, when }: { m: Moment; when: string }) {
   )
 }
 
-function summary(c: Counts) {
+export function summary(c: Counts) {
   const parts = [
     c.milestones > 0 && plural(c.milestones, "milestone"),
     c.tasks > 0 && plural(c.tasks, "task"),
     c.problems > 0 && plural(c.problems, "LeetCode problem"),
     c.commits > 0 && plural(c.commits, "commit"),
-    c.focus_minutes > 0 && `${c.focus_minutes} minutes of focus`,
+    c.focus_minutes > 0 && `${duration(c.focus_minutes)} of focus`,
+    c.coding_minutes > 0 && `${duration(c.coding_minutes)} in code`,
+    c.learning_minutes > 0 && `${duration(c.learning_minutes)} on learning pages`,
   ].filter(Boolean)
   return parts.join(", ")
 }
@@ -261,7 +285,7 @@ function Done({ today, week, wins }: { today: Counts; week: Counts; wins: Moment
 
 function Today({ items }: { items: Moment[] }) {
   return (
-    <Section title="Today">
+    <Section title="Today" aside={<Link href="/timeline/" className="underline-offset-4 hover:underline">Timeline</Link>}>
       {items.length === 0 ? (
         <p className="text-muted-foreground">Nothing recorded yet today.</p>
       ) : (
