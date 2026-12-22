@@ -120,7 +120,7 @@ class WatchService : Service() {
         val used = withContext(Dispatchers.Default) { phone.watchedMinutes(phone.day(today(), now)) }
         val why = shouldPause(app, store.watched, store.focusing(now), used, store.limitMinutes, allowed[app] ?: 0, now) ?: return
         val name = phone.label(app)
-        val task = store.focus?.takeIf { it.active(now, store.contextAt) }?.title ?: store.nextTitle
+        val task = store.focus?.takeIf { it.active(now, store.contextAt) }?.title
         val head = when {
             why == Why.LIMIT -> "You have spent ${minutesText(used)} in the apps you chose today."
             task != null -> "You were working on: $task"
@@ -130,7 +130,7 @@ class WatchService : Service() {
             store.addPause(name, back)
             if (back) startActivity(home()) else allowed[app] = System.currentTimeMillis() + ALLOWED_FOR
         }
-        if (phone.mayShowOverApps) pause.show(head, if (why == Why.LIMIT) store.nextTitle?.let { "Next could be: $it" } else null, name, answer) else remind(head, name)
+        if (phone.mayShowOverApps) pause.show(head, if (task == null) store.nextTitle?.let { "Next could be: $it" } else null, name, answer) else remind(head, name)
     }
 
     /** Without permission to show over other apps, a notification has to do. */
